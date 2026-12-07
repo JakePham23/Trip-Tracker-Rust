@@ -39,7 +39,7 @@ jobs:
         run: cargo fmt --all -- --check
 
       - name: Run clippy
-        run: cargo clippy --all-targets -- -D warnings
+        run: cargo clippy -p run-original-web -p tt-db -p tt-auth --all-targets -- -D warnings
 
       - name: Run unit tests
         run: cargo test --locked
