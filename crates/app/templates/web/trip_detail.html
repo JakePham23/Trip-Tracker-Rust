@@ -1,7 +1,7 @@
 {% extends "web/base.html" %}
 {% block title %}{{ trip.name }} — TripTracker{% endblock %}
 {% block content %}
-<div style="margin-bottom:10px;"><a href="/trips">← Quay lại danh sách chuyến đi</a></div>
+<div class="tt-no-print" style="margin-bottom:10px;"><a href="/trips">← Quay lại danh sách chuyến đi</a></div>
 
 <section class="tt-trip-hero">
   <div class="tt-trip-hero-top">
@@ -25,8 +25,8 @@
 
   <div class="tt-hero-metrics">
     <div>
-      <div class="tt-metric-head"><span>Tiến độ</span><span class="tt-metric-val">{{ done_stops }}/{{ total_stops }} điểm</span></div>
-      <div class="tt-progress-track"><div class="tt-progress-fill" style="width:{% if total_stops > 0 %}{{ done_stops * 100 / total_stops }}{% else %}0{% endif %}%;"></div></div>
+      <div class="tt-metric-head"><span>Tiến độ</span><span class="tt-metric-val" data-trip-done-text>{{ done_stops }}/{{ total_stops }} điểm</span></div>
+      <div class="tt-progress-track"><div class="tt-progress-fill" data-trip-done-bar style="width:{% if total_stops > 0 %}{{ done_stops * 100 / total_stops }}{% else %}0{% endif %}%;"></div></div>
     </div>
     <div>
       <div class="tt-metric-head"><span>Chi phí / Ngân sách</span><span class="tt-metric-val">{{ total_cost_formatted }} / {{ budget_formatted }}</span></div>
@@ -36,6 +36,20 @@
 
   <div id="share-result" class="tt-alert tt-alert-success" style="display:none;margin-top:12px;"></div>
 </section>
+
+<div id="tt-trip-workspace" data-trip-view="cards" data-trip-name="{{ trip.name }}">
+  <div class="tt-trip-view-bar">
+    <div class="tt-seg-tabs" role="tablist" aria-label="Kiểu hiển thị lịch trình">
+      <button type="button" class="tt-seg-tab active" data-trip-view-btn="cards" role="tab" aria-selected="true" onclick="ttSetTripViewMode('cards')">
+        <svg class="tt-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"></rect><rect x="14" y="3" width="7" height="7" rx="1"></rect><rect x="3" y="14" width="7" height="7" rx="1"></rect><rect x="14" y="14" width="7" height="7" rx="1"></rect></svg>
+        <span>Thẻ &amp; Bản đồ</span>
+      </button>
+      <button type="button" class="tt-seg-tab" data-trip-view-btn="sheet" role="tab" aria-selected="false" onclick="ttSetTripViewMode('sheet')">
+        <svg class="tt-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"></rect><line x1="3" y1="10" x2="21" y2="10"></line><line x1="9" y1="4" x2="9" y2="20"></line></svg>
+        <span>Bảng tổng quan (Sheet)</span>
+      </button>
+    </div>
+  </div>
 
 {% if has_map %}
 <div class="tt-mobile-mode-bar" role="tablist" aria-label="Chế độ xem trên di động">
@@ -137,6 +151,121 @@
     </section>
   </aside>
   {% endif %}
+</div>
+
+<section id="tt-sheet-view" aria-label="Bảng tổng quan lịch trình">
+  <div class="tt-sheet-toolbar">
+    <div class="tt-row tt-tabular" style="gap:6px;">
+      <span class="tt-badge">{{ day_count }} ngày</span>
+      <span class="tt-badge">{{ total_stops }} điểm</span>
+      <span class="tt-badge" data-sheet-done-counter>{{ done_stops }}/{{ total_stops }} đã đi</span>
+      <span class="tt-badge tt-badge-primary">{{ total_cost_formatted }}</span>
+    </div>
+    <div class="tt-row" style="gap:8px;">
+      <button type="button" class="tt-btn tt-btn-outline tt-btn-sm" onclick="ttExportTripCsv()">Xuất CSV (Excel)</button>
+      <button type="button" class="tt-btn tt-btn-outline tt-btn-sm" onclick="ttPrintTripSheet()">In / Lưu PDF</button>
+    </div>
+  </div>
+
+  <div class="tt-sheet-wrap">
+    <table class="tt-sheet-table">
+      <thead>
+        <tr>
+          <th>Ngày</th>
+          <th>Giờ &amp; Thời lượng</th>
+          <th>Điểm dừng</th>
+          <th>Di chuyển</th>
+          <th class="tt-sheet-col-cost">Chi phí</th>
+          <th>Ghi chú &amp; Mẹo</th>
+          <th>Trạng thái</th>
+          <th class="tt-sheet-col-actions">Thao tác</th>
+        </tr>
+      </thead>
+      {% for day in days %}
+      <tbody data-sheet-day-index="{{ day.day_index }}">
+        <tr class="tt-sheet-day-row">
+          <td colspan="8">
+            <div class="tt-between">
+              <div class="tt-row" style="gap:8px;">
+                <span class="tt-day-label-pill" style="background:{{ day.color }};">{{ day.label }}</span>
+                {% if !day.title.is_empty() %}<span>{{ day.title }}</span>{% endif %}
+              </div>
+              <span class="tt-muted tt-tabular" style="font-size:0.8rem;">{{ day.stop_count }} điểm{% if !day.total_duration_text.is_empty() %} • {{ day.total_duration_text }}{% endif %}</span>
+            </div>
+          </td>
+        </tr>
+        {% if day.stops.is_empty() %}
+        <tr>
+          <td colspan="8" class="tt-muted">Chưa có điểm dừng nào trong ngày này.</td>
+        </tr>
+        {% else %}
+          {% for s in day.stops %}
+          <tr class="tt-sheet-stop-row {% if s.status == "done" %}is-done{% endif %}" data-sheet-stop-id="{{ s.id }}" onclick="ttOpenStopModal('{{ s.id }}')">
+            <td class="tt-tabular" style="white-space:nowrap;">
+              <span class="tt-stop-step" style="background:{{ day.color }};width:24px;height:24px;font-size:0.72rem;">{{ s.order }}</span>
+            </td>
+            <td class="tt-tabular" style="white-space:nowrap;">
+              <div style="font-weight:700;">{% if !s.start_time.is_empty() %}{{ s.start_time }}{% else %}--:--{% endif %}</div>
+              {% if !s.duration_text.is_empty() %}<div class="tt-muted" style="font-size:0.76rem;">{{ s.duration_text }}</div>{% endif %}
+            </td>
+            <td style="min-width:190px;">
+              <div style="font-weight:700;">{{ s.name }}</div>
+              <div class="tt-row" style="gap:4px;margin-top:4px;">
+                {% if !s.category_label.is_empty() %}<span class="tt-badge tt-badge-primary">{{ s.category_label }}</span>{% endif %}
+                {% if !s.place_area.is_empty() %}<span class="tt-badge">{{ s.place_area }}</span>{% endif %}
+              </div>
+            </td>
+            <td style="white-space:nowrap;">
+              {% if !s.transport_label.is_empty() %}
+                <span class="tt-badge">{{ s.transport_label }}</span>
+              {% else %}
+                <span class="tt-muted">—</span>
+              {% endif %}
+            </td>
+            <td class="tt-sheet-col-cost">{{ s.cost_formatted }}</td>
+            <td style="min-width:210px;max-width:300px;">
+              <div class="tt-clamp-2" data-sheet-note-text style="font-size:0.82rem;color:var(--text-muted);">{{ s.note }}</div>
+              <div class="tt-row" data-sheet-note-chips style="gap:4px;margin-top:4px;">
+                {% if !s.photo_tips.is_empty() %}<span class="tt-badge">Góc chụp</span>{% endif %}
+                {% if !s.trend_idea.is_empty() %}<span class="tt-badge">Trend</span>{% endif %}
+                {% if s.personal_rating > 0 %}<span class="tt-badge" style="color:var(--warning);border-color:var(--warning);">★ {{ s.personal_rating }}/5</span>{% endif %}
+              </div>
+            </td>
+            <td style="white-space:nowrap;" onclick="event.stopPropagation()">
+              {% if can_edit %}
+              <button type="button" class="tt-sheet-status-btn {% if s.status == "done" %}is-done{% endif %}" data-sheet-status-btn onclick="ttToggleStopDoneQuick('{{ s.id }}', this)">
+                {% if s.status == "done" %}✓ Đã đi{% else if s.status == "skipped" %}Bỏ qua{% else %}○ Dự kiến{% endif %}
+              </button>
+              {% else %}
+              <span class="tt-badge" data-sheet-status-badge>{{ s.status_label }}</span>
+              {% endif %}
+            </td>
+            <td class="tt-sheet-col-actions" style="white-space:nowrap;" onclick="event.stopPropagation()">
+              <div class="tt-row" style="gap:6px;flex-wrap:nowrap;">
+                <button type="button" class="tt-btn tt-btn-outline tt-btn-sm" onclick="ttOpenStopModal('{{ s.id }}')">Chi tiết</button>
+                <a class="tt-btn tt-btn-outline tt-btn-sm" href="{{ s.google_maps_url }}" target="_blank" rel="noopener noreferrer">Maps ↗</a>
+              </div>
+            </td>
+          </tr>
+          {% endfor %}
+        {% endif %}
+        <tr class="tt-sheet-subtotal">
+          <td colspan="4">Tổng {{ day.label }} ({{ day.stop_count }} điểm{% if !day.total_duration_text.is_empty() %} • {{ day.total_duration_text }}{% endif %})</td>
+          <td class="tt-sheet-col-cost">{{ day.total_cost_formatted }}</td>
+          <td colspan="3"></td>
+        </tr>
+      </tbody>
+      {% endfor %}
+      <tfoot>
+        <tr class="tt-sheet-total">
+          <td colspan="4">Tổng toàn chuyến ({{ day_count }} ngày • {{ total_stops }} điểm dừng)</td>
+          <td class="tt-sheet-col-cost">{{ total_cost_formatted }}</td>
+          <td colspan="3">Ngân sách: {{ budget_formatted }}{% if budget_over %} <span class="tt-badge" style="color:var(--danger);border-color:var(--danger);">Vượt ngân sách</span>{% endif %}</td>
+        </tr>
+      </tfoot>
+    </table>
+  </div>
+</section>
 </div>
 <script type="application/json" id="tt-stops-data">{{ stops_json|safe }}</script>
 {% endblock %}

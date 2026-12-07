@@ -1190,6 +1190,179 @@
       padding: 10px 12px;
       background: var(--surface-muted);
     }
+
+    /* Trip Sheet View & Mode Switcher */
+    .tt-trip-view-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+    button.tt-seg-tab {
+      border: 0;
+      background: transparent;
+      cursor: pointer;
+      font-family: inherit;
+    }
+    #tt-trip-workspace[data-trip-view="cards"] #tt-sheet-view { display: none; }
+    #tt-trip-workspace[data-trip-view="sheet"] .tt-trip-split { display: none; }
+    #tt-trip-workspace[data-trip-view="sheet"] .tt-mobile-mode-bar { display: none; }
+
+    .tt-sheet-toolbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-bottom: 10px;
+      padding: 10px 14px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      box-shadow: var(--shadow);
+    }
+    .tt-sheet-wrap {
+      width: 100%;
+      max-width: 100%;
+      overflow-x: auto;
+      overflow-y: auto;
+      max-height: 74vh;
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      background: var(--surface);
+      box-shadow: var(--shadow);
+      -webkit-overflow-scrolling: touch;
+    }
+    .tt-sheet-table {
+      width: 100%;
+      min-width: 920px;
+      border-collapse: separate;
+      border-spacing: 0;
+      font-size: 0.85rem;
+      text-align: left;
+    }
+    .tt-sheet-table thead th {
+      position: sticky;
+      top: 0;
+      z-index: 3;
+      background: var(--surface-muted);
+      color: var(--text-muted);
+      font-size: 0.74rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--border);
+      white-space: nowrap;
+    }
+    .tt-sheet-table td {
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--border);
+      vertical-align: top;
+      color: var(--text);
+    }
+    .tt-sheet-day-row td {
+      background: var(--surface-muted);
+      font-weight: 700;
+      padding: 9px 12px;
+      border-bottom: 1px solid var(--border);
+    }
+    .tt-sheet-stop-row {
+      cursor: pointer;
+      transition: background-color 0.12s ease;
+    }
+    .tt-sheet-stop-row:hover td {
+      background: var(--bg);
+    }
+    .tt-sheet-stop-row.is-done td {
+      opacity: 0.82;
+    }
+    .tt-sheet-col-cost {
+      text-align: right;
+      white-space: nowrap;
+      font-variant-numeric: tabular-nums;
+      font-weight: 600;
+    }
+    .tt-sheet-subtotal td {
+      background: var(--bg);
+      font-weight: 700;
+      font-size: 0.82rem;
+      color: var(--text-muted);
+      border-bottom: 2px solid var(--border);
+    }
+    .tt-sheet-table tfoot .tt-sheet-total td {
+      background: var(--secondary);
+      color: var(--secondary-fg);
+      font-weight: 800;
+      padding: 12px;
+      border-top: 2px solid var(--primary);
+      border-bottom: 0;
+    }
+    .tt-sheet-status-btn {
+      min-height: 32px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text-muted);
+      font-size: 0.78rem;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+      font-family: inherit;
+    }
+    .tt-sheet-status-btn.is-done {
+      border-color: var(--success);
+      color: var(--success);
+      background: rgba(4, 120, 87, 0.1);
+    }
+    .tt-sheet-status-btn:hover { border-color: var(--primary); }
+
+    @media print {
+      .tt-header,
+      .tt-footer,
+      .tt-bottom-nav,
+      .tt-no-print,
+      .tt-trip-view-bar,
+      .tt-mobile-mode-bar,
+      .tt-day-tabs,
+      .tt-trip-actions,
+      .tt-sheet-toolbar,
+      .tt-trip-split,
+      .tt-modal-backdrop,
+      .tt-toast,
+      .tt-sheet-col-actions {
+        display: none !important;
+      }
+      #tt-sheet-view { display: block !important; }
+      .tt-main { max-width: 100% !important; padding: 0 !important; }
+      .tt-trip-hero {
+        box-shadow: none !important;
+        border: 1px solid #cbd5e1 !important;
+        margin-bottom: 10px !important;
+      }
+      .tt-sheet-wrap {
+        max-height: none !important;
+        overflow: visible !important;
+        box-shadow: none !important;
+        border: 1px solid #cbd5e1 !important;
+      }
+      .tt-sheet-table {
+        min-width: 0 !important;
+        width: 100% !important;
+        font-size: 9.5pt;
+      }
+      .tt-sheet-table thead th { position: static !important; }
+      .tt-sheet-stop-row,
+      .tt-sheet-day-row,
+      .tt-sheet-subtotal,
+      .tt-sheet-total {
+        break-inside: avoid;
+        page-break-inside: avoid;
+      }
+    }
   </style>
   {% block head %}{% endblock %}
 </head>
@@ -1569,19 +1742,77 @@
       }
     };
 
+    window.__ttActiveDayFilter = 'all';
+
     window.ttFilterTripDay = function (dayKey) {
       var key = String(dayKey || 'all');
+      window.__ttActiveDayFilter = key;
       document.querySelectorAll('.tt-day-tab[data-day-filter]').forEach(function (btn) {
         btn.classList.toggle('active', btn.getAttribute('data-day-filter') === key);
       });
       document.querySelectorAll('.tt-day-section[data-day-index]').forEach(function (sec) {
         sec.style.display = (key === 'all' || sec.getAttribute('data-day-index') === key) ? '' : 'none';
       });
+      document.querySelectorAll('#tt-sheet-view tbody[data-sheet-day-index]').forEach(function (tb) {
+        tb.style.display = (key === 'all' || tb.getAttribute('data-sheet-day-index') === key) ? '' : 'none';
+      });
       __ttMapsRegistry.forEach(function (entry) {
         if (entry.setDayFilter) entry.setDayFilter(key);
       });
       if (window.ttMotion) window.ttMotion.animateDayFilter();
     };
+
+    window.ttSetTripViewMode = function (mode, opts) {
+      var next = mode === 'sheet' ? 'sheet' : 'cards';
+      var ws = document.getElementById('tt-trip-workspace');
+      if (!ws) return;
+      ws.setAttribute('data-trip-view', next);
+      document.querySelectorAll('[data-trip-view-btn]').forEach(function (btn) {
+        var active = btn.getAttribute('data-trip-view-btn') === next;
+        btn.classList.toggle('active', active);
+        btn.setAttribute('aria-selected', active ? 'true' : 'false');
+      });
+      if (!(opts && opts.skipSave)) {
+        try { localStorage.setItem('tt:trip-view', next); } catch (_) {}
+      }
+      if (!(opts && opts.skipUrl) && window.history && window.history.replaceState) {
+        try {
+          var url = new URL(window.location.href);
+          if (next === 'sheet') url.searchParams.set('view', 'sheet');
+          else url.searchParams.delete('view');
+          window.history.replaceState(null, '', url.toString());
+        } catch (_) {}
+      }
+      if (next === 'cards') {
+        setTimeout(function () {
+          __ttMapsRegistry.forEach(function (entry) {
+            if (entry.map && entry.map.invalidateSize) entry.map.invalidateSize();
+          });
+        }, 60);
+      } else if (window.ttMotion && window.ttMotion.animateSheetView) {
+        window.ttMotion.animateSheetView();
+      }
+    };
+
+    function ttInitTripViewMode() {
+      var ws = document.getElementById('tt-trip-workspace');
+      if (!ws) return;
+      var param = '';
+      try { param = new URLSearchParams(window.location.search).get('view') || ''; } catch (_) {}
+      if (param === 'sheet') {
+        window.ttSetTripViewMode('sheet', { skipUrl: true });
+        return;
+      }
+      if (param === 'cards') {
+        window.ttSetTripViewMode('cards', { skipUrl: true });
+        return;
+      }
+      var saved = '';
+      try { saved = localStorage.getItem('tt:trip-view') || ''; } catch (_) {}
+      if (saved === 'sheet') {
+        window.ttSetTripViewMode('sheet', { skipUrl: true, skipSave: true });
+      }
+    }
 
     window.ttSetTripMobileTab = function (mode) {
       var next = mode === 'map' ? 'map' : 'list';
@@ -1603,6 +1834,8 @@
 
     window.ttFocusMapStop = function (id, switchToMapOnMobile) {
       window.ttHighlightStopCard(id, false);
+      var ws = document.getElementById('tt-trip-workspace');
+      if (ws && ws.getAttribute('data-trip-view') === 'sheet') return;
       if (switchToMapOnMobile && window.innerWidth < 1024) {
         window.ttSetTripMobileTab('map');
       }
@@ -1671,24 +1904,59 @@
 
       function syncDomCardFromStop(stop) {
         var card = document.querySelector('.tt-stop-card[data-stop-id="' + stop.id + '"]');
-        if (!card) return;
-        var noteEl = card.querySelector('.tt-stop-note');
-        if (stop.note) {
-          if (!noteEl) {
-            noteEl = document.createElement('p');
-            noteEl.className = 'tt-stop-note';
-            var head = card.querySelector('.tt-stop-head');
-            if (head) head.insertAdjacentElement('afterend', noteEl);
+        if (card) {
+          var noteEl = card.querySelector('.tt-stop-note');
+          if (stop.note) {
+            if (!noteEl) {
+              noteEl = document.createElement('p');
+              noteEl.className = 'tt-stop-note';
+              var head = card.querySelector('.tt-stop-head');
+              if (head) head.insertAdjacentElement('afterend', noteEl);
+            }
+            noteEl.textContent = stop.note;
+          } else if (noteEl) {
+            noteEl.remove();
           }
-          noteEl.textContent = stop.note;
-        } else if (noteEl) {
-          noteEl.remove();
+          var statusChip = card.querySelector('[data-stop-status-chip]');
+          if (statusChip) {
+            statusChip.textContent = stop.status === 'done' ? 'Đã đi' : (stop.status === 'skipped' ? 'Bỏ qua' : 'Dự kiến');
+            statusChip.style.display = stop.status === 'done' ? '' : 'none';
+          }
         }
-        var statusChip = card.querySelector('[data-stop-status-chip]');
-        if (statusChip) {
-          statusChip.textContent = stop.status === 'done' ? 'Đã đi' : (stop.status === 'skipped' ? 'Bỏ qua' : 'Dự kiến');
-          statusChip.style.display = stop.status === 'done' ? '' : 'none';
+
+        var row = document.querySelector('.tt-sheet-stop-row[data-sheet-stop-id="' + stop.id + '"]');
+        if (row) {
+          row.classList.toggle('is-done', stop.status === 'done');
+          var sBtn = row.querySelector('[data-sheet-status-btn]');
+          if (sBtn) {
+            sBtn.classList.toggle('is-done', stop.status === 'done');
+            sBtn.textContent = stop.status === 'done' ? '✓ Đã đi' : (stop.status === 'skipped' ? 'Bỏ qua' : '○ Dự kiến');
+          }
+          var sBadge = row.querySelector('[data-sheet-status-badge]');
+          if (sBadge) {
+            sBadge.textContent = stop.status === 'done' ? 'Đã đi' : (stop.status === 'skipped' ? 'Bỏ qua' : 'Dự kiến');
+          }
+          var sNote = row.querySelector('[data-sheet-note-text]');
+          if (sNote) sNote.textContent = stop.note || '';
+          var sChips = row.querySelector('[data-sheet-note-chips]');
+          if (sChips) {
+            var chipParts = [];
+            if (stop.photoTips) chipParts.push('<span class="tt-badge">Góc chụp</span>');
+            if (stop.trendIdea) chipParts.push('<span class="tt-badge">Trend</span>');
+            if (stop.personalRating > 0) chipParts.push('<span class="tt-badge" style="color:var(--warning);border-color:var(--warning);">★ ' + stop.personalRating + '/5</span>');
+            sChips.innerHTML = chipParts.join('');
+          }
         }
+
+        var total = __stopsCtx.stops.length;
+        var doneCount = __stopsCtx.stops.filter(function (s) { return s.status === 'done'; }).length;
+        var pct = total > 0 ? Math.round((doneCount * 100) / total) : 0;
+        var doneTxt = document.querySelector('[data-trip-done-text]');
+        if (doneTxt) doneTxt.textContent = doneCount + '/' + total + ' điểm';
+        var doneBar = document.querySelector('[data-trip-done-bar]');
+        if (doneBar) doneBar.style.width = pct + '%';
+        var sheetDone = document.querySelector('[data-sheet-done-counter]');
+        if (sheetDone) sheetDone.textContent = doneCount + '/' + total + ' đã đi';
       }
 
       function renderPlaceTabHtml(detail) {
@@ -2041,6 +2309,116 @@
         }
       });
 
+      window.ttToggleStopDoneQuick = async function (stopId, btn) {
+        if (__stopsCtx.stops.length === 0) loadStopsCtx();
+        if (!__stopsCtx.canEdit) return;
+        var stop = __stopsCtx.stops.find(function (s) { return s.id === stopId; });
+        if (!stop) return;
+        var nextStatus = stop.status === 'done' ? 'todo' : 'done';
+        if (btn) btn.disabled = true;
+        try {
+          var res = await ttApi('/api/trips/' + encodeURIComponent(__stopsCtx.tripId) + '/stops/' + encodeURIComponent(stop.id), {
+            method: 'PATCH',
+            body: { version: stop.version, status: nextStatus }
+          });
+          stop.status = nextStatus;
+          if (res && res.stop && res.stop.version) stop.version = res.stop.version;
+          syncDomCardFromStop(stop);
+          ttToast(nextStatus === 'done' ? 'Đã đánh dấu đã đi!' : 'Đã chuyển về dự kiến.');
+        } catch (err) {
+          ttToast(err.message, true);
+        } finally {
+          if (btn) btn.disabled = false;
+        }
+      };
+
+      function csvCell(val) {
+        var s = String(val == null ? '' : val);
+        var first = s.charAt(0);
+        if (first === '=' || first === '+' || first === '@' || first === '\t' || first === '\r' || (first === '-' && !/^-\d+(\.\d+)?$/.test(s))) {
+          s = "'" + s;
+        }
+        if (/[",\r\n]/.test(s)) {
+          return '"' + s.replace(/"/g, '""') + '"';
+        }
+        return s;
+      }
+
+      window.ttExportTripCsv = function () {
+        if (__stopsCtx.stops.length === 0) loadStopsCtx();
+        var activeDay = window.__ttActiveDayFilter || 'all';
+        var list = activeDay === 'all'
+          ? __stopsCtx.stops
+          : __stopsCtx.stops.filter(function (s) { return String(s.dayIndex) === String(activeDay); });
+        if (!list.length) {
+          ttToast('Không có điểm dừng nào để xuất CSV.', true);
+          return;
+        }
+        var hideCosts = !!__stopsCtx.hideCosts;
+        var headers = ['Ngày', 'STT', 'Giờ bắt đầu', 'Thời lượng', 'Điểm dừng', 'Loại hình', 'Khu vực', 'Di chuyển'];
+        if (!hideCosts) headers.push('Chi phí (VND)');
+        headers.push('Trạng thái', 'Ghi chú', 'Mẹo chụp ảnh', 'Ý tưởng trend', 'Đánh giá', 'Google Maps');
+
+        var totalCost = 0;
+        var lines = [headers.map(csvCell).join(',')];
+        list.forEach(function (s) {
+          if (!hideCosts) totalCost += Number(s.cost || 0);
+          var stLabel = s.status === 'done' ? 'Đã đi' : (s.status === 'skipped' ? 'Bỏ qua' : 'Dự kiến');
+          var row = [
+            s.dayLabel || '',
+            s.order || '',
+            s.startTime || '',
+            s.durationText || '',
+            s.name || '',
+            s.categoryLabel || '',
+            s.placeArea || '',
+            s.transportLabel || s.transportMode || ''
+          ];
+          if (!hideCosts) row.push(s.cost || 0);
+          row.push(
+            stLabel,
+            s.note || '',
+            s.photoTips || '',
+            s.trendIdea || '',
+            s.personalRating > 0 ? (s.personalRating + '/5') : '',
+            s.googleMapsUrl || s.mapUrl || ''
+          );
+          lines.push(row.map(csvCell).join(','));
+        });
+
+        var totalRow = ['Tổng cộng', list.length + ' điểm', '', '', '', '', '', ''];
+        if (!hideCosts) totalRow.push(totalCost);
+        totalRow.push('', '', '', '', '', '');
+        lines.push(totalRow.map(csvCell).join(','));
+
+        var ws = document.getElementById('tt-trip-workspace');
+        var rawName = (ws && ws.getAttribute('data-trip-name')) || 'lich-trinh';
+        var slug = rawName
+          .normalize('NFD')
+          .replace(/[\u0300-\u036f]/g, '')
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, '-')
+          .replace(/^-+|-+$/g, '') || 'lich-trinh';
+        var suffix = activeDay === 'all' ? '' : ('-ngay-' + (parseInt(activeDay, 10) + 1));
+        var filename = 'trip-tracker-' + slug + suffix + '.csv';
+
+        var blob = new Blob(['\uFEFF' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
+        var url = URL.createObjectURL(blob);
+        var a = document.createElement('a');
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+        ttToast('Đã xuất ' + list.length + ' điểm dừng ra file CSV');
+      };
+
+      window.ttPrintTripSheet = function () {
+        window.ttSetTripViewMode('sheet', { skipSave: true, skipUrl: true });
+        setTimeout(function () { window.print(); }, 60);
+      };
+
       document.addEventListener('DOMContentLoaded', loadStopsCtx);
     })();
 
@@ -2238,6 +2616,17 @@
         );
       }
 
+      function animateSheetView() {
+        if (!canAnimate()) return;
+        var sheet = document.getElementById('tt-sheet-view');
+        if (!sheet) return;
+        window.gsap.fromTo(
+          sheet,
+          { opacity: 0 },
+          { opacity: 1, duration: 0.18, ease: 'power2.out', clearProps: 'opacity' }
+        );
+      }
+
       return {
         init: init,
         cleanup: cleanup,
@@ -2245,7 +2634,8 @@
         animateModalClose: animateModalClose,
         animateDayFilter: animateDayFilter,
         animateMobileTab: animateMobileTab,
-        animateMobilePopover: animateMobilePopover
+        animateMobilePopover: animateMobilePopover,
+        animateSheetView: animateSheetView
       };
     })();
 
@@ -2253,6 +2643,7 @@
       ttSyncLabels();
       ttHydrateMaps();
       ttInitEditors();
+      ttInitTripViewMode();
       window.ttMotion.init();
     });
   </script>

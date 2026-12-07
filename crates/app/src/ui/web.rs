@@ -155,6 +155,7 @@ pub struct StopItem {
     pub status: String,
     pub status_label: String,
     pub transport_mode: String,
+    pub transport_label: String,
     pub photo_tips: String,
     pub trend_idea: String,
     pub reference_url: String,
@@ -431,6 +432,7 @@ struct TripDetailTemplate {
     total_stops: usize,
     done_stops: usize,
     day_count: usize,
+    can_edit: bool,
 }
 
 #[derive(Template)]
@@ -756,6 +758,21 @@ fn stop_status_label(status: &str) -> String {
         "done" => "Đã đi".to_string(),
         "skipped" => "Bỏ qua".to_string(),
         _ => "Dự kiến".to_string(),
+    }
+}
+
+fn transport_mode_label(mode: &str) -> String {
+    match mode.trim().to_ascii_lowercase().as_str() {
+        "" => String::new(),
+        "walk" | "walking" | "di-bo" => "Đi bộ".to_string(),
+        "motorbike" | "xe-may" | "scooter" => "Xe máy".to_string(),
+        "car" | "o-to" | "taxi" | "grab" => "Ô tô / Taxi".to_string(),
+        "bus" | "xe-khach" => "Xe khách / Bus".to_string(),
+        "train" | "tau-hoa" => "Tàu hỏa".to_string(),
+        "flight" | "plane" | "may-bay" => "Máy bay".to_string(),
+        "boat" | "ferry" | "cano" => "Tàu / Cano".to_string(),
+        "bicycle" | "xe-dap" => "Xe đạp".to_string(),
+        _ => mode.trim().to_string(),
     }
 }
 
@@ -1169,6 +1186,7 @@ fn build_trip_stops_json(
                 "status": s.status,
                 "statusLabel": s.status_label,
                 "transportMode": s.transport_mode,
+                "transportLabel": s.transport_label,
                 "photoTips": s.photo_tips,
                 "trendIdea": s.trend_idea,
                 "referenceUrl": s.reference_url,
@@ -1178,6 +1196,7 @@ fn build_trip_stops_json(
                 "originMapUrl": s.origin_map_url,
                 "destinationName": s.destination_name,
                 "mapUrl": s.map_url,
+                "googleMapsUrl": s.google_maps_url,
                 "placeArea": s.place_area,
                 "placeDescription": s.place_description,
                 "placeNote": s.place_note,
@@ -1557,6 +1576,7 @@ async fn load_trip_days(state: &AppState, trip_id: &str, hide_costs: bool) -> Ve
                 url::form_urlencoded::byte_serialize(query_raw.as_bytes()).collect();
             format!("https://www.google.com/maps/search/?api=1&query={encoded}")
         };
+        let transport_mode: String = s.try_get("transport_mode").unwrap_or_default();
         let entry = stops_by_day.entry(day_id).or_default();
         let order = entry.len() + 1;
         entry.push(StopItem {
@@ -1592,7 +1612,8 @@ async fn load_trip_days(state: &AppState, trip_id: &str, hide_costs: bool) -> Ve
             },
             status_label: stop_status_label(&status),
             status,
-            transport_mode: s.try_get("transport_mode").unwrap_or_default(),
+            transport_label: transport_mode_label(&transport_mode),
+            transport_mode,
             photo_tips: s.try_get("photo_tips").unwrap_or_default(),
             trend_idea: s.try_get("trend_idea").unwrap_or_default(),
             reference_url: s.try_get("reference_url").unwrap_or_default(),
@@ -2670,6 +2691,7 @@ async fn trip_detail_handler(headers: HeaderMap, Path(id): Path<String>) -> Resp
             total_stops: stats.total_stops,
             done_stops: stats.done_stops,
             day_count,
+            can_edit,
         },
         StatusCode::OK,
     )
@@ -3762,5 +3784,32 @@ pub async fn handle_ui(req: Request) -> Response {
                 _ => fallback_not_found(headers).await,
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{format_vnd, transport_mode_label};
+
+    #[test]
+    fn test_transport_mode_label() {
+        assert_eq!(transport_mode_label(""), "");
+        assert_eq!(transport_mode_label("walk"), "Đi bộ");
+        assert_eq!(transport_mode_label("MOTORBIKE"), "Xe máy");
+        assert_eq!(transport_mode_label("taxi"), "Ô tô / Taxi");
+        assert_eq!(transport_mode_label("bus"), "Xe khách / Bus");
+        assert_eq!(transport_mode_label("train"), "Tàu hỏa");
+        assert_eq!(transport_mode_label("flight"), "Máy bay");
+        assert_eq!(transport_mode_label("cano"), "Tàu / Cano");
+        assert_eq!(transport_mode_label("bicycle"), "Xe đạp");
+        assert_eq!(transport_mode_label("cable-car"), "cable-car");
+    }
+
+    #[test]
+    fn test_format_vnd() {
+        assert_eq!(format_vnd(0), "Miễn phí");
+        assert_eq!(format_vnd(-500), "Miễn phí");
+        assert_eq!(format_vnd(150000), "150.000 ₫");
+        assert_eq!(format_vnd(2500000), "2.500.000 ₫");
     }
 }
