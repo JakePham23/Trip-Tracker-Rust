@@ -541,7 +541,7 @@ async fn load_trip_participants(
             (uid, name)
         })
         .collect();
-    participants.sort_by(|a, b| a.1.to_lowercase().cmp(&b.1.to_lowercase()));
+    participants.sort_by_key(|a| a.1.to_lowercase());
     Ok(participants)
 }
 
@@ -712,7 +712,7 @@ async fn build_expenses_overview(pool: &PgPool, trip: &TripRow) -> Result<Value,
         *paid_map.entry(paid_by.clone()).or_insert(0) += amt64;
 
         let mut sp = splits_by_expense.remove(&eid).unwrap_or_default();
-        sp.sort_by(|a, b| a.1.to_lowercase().cmp(&b.1.to_lowercase()));
+        sp.sort_by_key(|a| a.1.to_lowercase());
         for (suid, _, samt) in &sp {
             *owed_map.entry(suid.clone()).or_insert(0) += *samt;
         }
