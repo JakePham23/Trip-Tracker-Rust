@@ -1,71 +1,198 @@
 {% extends "web/base.html" %}
-{% block title %}Khám phá — TripTracker{% endblock %}
+{% block title %}Khám phá cộng đồng — TripTracker{% endblock %}
 {% block content %}
 <div class="tt-between" style="margin-bottom:16px;">
   <div>
-    <h1 class="tt-h1">Khám phá Việt Nam</h1>
-    <p class="tt-muted" style="margin:0;">Tìm kiếm địa điểm, bài viết cộng đồng và thẻ chủ đề.</p>
+    <h1 class="tt-h1">Khám phá cộng đồng</h1>
+    <p class="tt-muted" style="margin:0;">Bài chia sẻ chuyến đi thực tế, câu chuyện địa điểm và lịch trình nổi bật từ thành viên.</p>
   </div>
-  <a class="tt-btn tt-btn-primary" href="/blog/new">Chia sẻ trải nghiệm</a>
+  <div class="tt-row">
+    <a class="tt-btn tt-btn-outline tt-btn-sm" href="/library">
+      <svg class="tt-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/></svg>
+      Thư viện ({{ total_places_count }})
+    </a>
+    <a class="tt-btn tt-btn-primary tt-btn-sm" href="/blog/new">
+      <svg class="tt-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
+      Viết bài chia sẻ
+    </a>
+  </div>
+</div>
+
+<div class="tt-between" style="margin-bottom:14px;">
+  <div class="tt-seg-tabs" role="tablist" aria-label="Loại bài viết">
+    <a class="tt-seg-tab {% if selected_kind == "all" %}active{% endif %}" href="/explore?kind=all&sort={{ selected_sort }}&q={{ query }}&region={{ selected_region }}&purpose={{ selected_purpose }}&tag={{ selected_tag }}">
+      <svg class="tt-ico" viewBox="0 0 24 24" aria-hidden="true"><rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/></svg>
+      Tất cả
+    </a>
+    <a class="tt-seg-tab {% if selected_kind == "trip_share" %}active{% endif %}" href="/explore?kind=trip_share&sort={{ selected_sort }}&q={{ query }}&region={{ selected_region }}&purpose={{ selected_purpose }}&tag={{ selected_tag }}">
+      <svg class="tt-ico" viewBox="0 0 24 24" aria-hidden="true"><rect width="18" height="18" x="3" y="4" rx="2"/><line x1="16" x2="16" y1="2" y2="6"/><line x1="8" x2="8" y1="2" y2="6"/><line x1="3" x2="21" y1="10" y2="10"/></svg>
+      Chia sẻ chuyến đi
+    </a>
+    <a class="tt-seg-tab {% if selected_kind == "place_story" %}active{% endif %}" href="/explore?kind=place_story&sort={{ selected_sort }}&q={{ query }}&region={{ selected_region }}&purpose={{ selected_purpose }}&tag={{ selected_tag }}">
+      <svg class="tt-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/></svg>
+      Câu chuyện địa điểm
+    </a>
+  </div>
+
+  <div class="tt-seg-tabs" role="tablist" aria-label="Sắp xếp">
+    <a class="tt-seg-tab {% if selected_sort == "newest" %}active{% endif %}" href="/explore?kind={{ selected_kind }}&sort=newest&q={{ query }}&region={{ selected_region }}&purpose={{ selected_purpose }}&tag={{ selected_tag }}">
+      <svg class="tt-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z"/></svg>
+      Mới nhất
+    </a>
+    <a class="tt-seg-tab {% if selected_sort == "hot" %}active{% endif %}" href="/explore?kind={{ selected_kind }}&sort=hot&q={{ query }}&region={{ selected_region }}&purpose={{ selected_purpose }}&tag={{ selected_tag }}">
+      <svg class="tt-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"/></svg>
+      Nổi bật
+    </a>
+  </div>
 </div>
 
 <form method="get" action="/explore" class="tt-card" style="margin-bottom:20px;">
+  <input type="hidden" name="kind" value="{{ selected_kind }}">
+  <input type="hidden" name="sort" value="{{ selected_sort }}">
+  <input type="hidden" name="tag" value="{{ selected_tag }}">
   <div class="tt-row">
-    <input class="tt-input" style="flex:1;min-width:200px;" type="search" name="q" value="{{ query }}" placeholder="Tìm địa điểm, tỉnh thành, món ăn...">
-    <select class="tt-select" style="width:auto;min-width:160px;" name="region">
+    <input class="tt-input" style="flex:1;min-width:200px;" type="search" name="q" value="{{ query }}" placeholder="Tìm bài viết, kinh nghiệm, lịch trình...">
+    <select class="tt-select" style="width:auto;min-width:155px;" name="region">
       <option value="">Tất cả vùng miền</option>
       {% for r in regions %}
       <option value="{{ r.id }}" {% if r.id == selected_region %}selected{% endif %}>{{ r.name }}</option>
       {% endfor %}
     </select>
-    <button class="tt-btn tt-btn-primary" type="submit">Tìm kiếm</button>
+    <select class="tt-select" style="width:auto;min-width:165px;" name="purpose">
+      <option value="">Mọi phong cách</option>
+      <option value="resort" {% if selected_purpose == "resort" %}selected{% endif %}>Nghỉ dưỡng</option>
+      <option value="backpacking" {% if selected_purpose == "backpacking" %}selected{% endif %}>Phượt &amp; Khám phá</option>
+      <option value="group_hangout" {% if selected_purpose == "group_hangout" %}selected{% endif %}>Tụ tập nhóm</option>
+      <option value="sightseeing" {% if selected_purpose == "sightseeing" %}selected{% endif %}>Tham quan</option>
+    </select>
+    <button class="tt-btn tt-btn-primary" type="submit">Lọc</button>
+    {% if !query.is_empty() || !selected_region.is_empty() || !selected_purpose.is_empty() || !selected_tag.is_empty() || selected_kind != "all" %}
+    <a class="tt-btn tt-btn-outline" href="/explore">Xóa lọc</a>
+    {% endif %}
   </div>
+  {% if !tags.is_empty() %}
+  <div class="tt-row" style="margin-top:12px;">
+    {% for tag in tags %}
+    <a class="tt-badge {% if tag.slug == selected_tag %}tt-badge-primary{% endif %}" href="/explore?kind={{ selected_kind }}&sort={{ selected_sort }}&q={{ query }}&region={{ selected_region }}&purpose={{ selected_purpose }}&tag={% if tag.slug == selected_tag %}{% else %}{{ tag.slug }}{% endif %}">#{{ tag.name }} ({{ tag.post_count }})</a>
+    {% endfor %}
+  </div>
+  {% endif %}
 </form>
 
-{% if !tags.is_empty() %}
-<div class="tt-row" style="margin-bottom:20px;">
-  {% for tag in tags %}
-  <a class="tt-badge" href="/tags/{{ tag.slug }}">#{{ tag.name }} ({{ tag.post_count }})</a>
-  {% endfor %}
-</div>
-{% endif %}
+<section style="margin-bottom:28px;">
+  <div class="tt-between" style="margin-bottom:12px;">
+    <h2 class="tt-h2" style="margin:0;">Bài viết &amp; Kinh nghiệm ({{ posts.len() }})</h2>
+    <a href="/blog/new">Chia sẻ câu chuyện của bạn →</a>
+  </div>
+  {% if posts.is_empty() %}
+  <div class="tt-card" style="text-align:center;padding:28px 16px;">
+    <p class="tt-muted" style="margin:0 0 12px;">Chưa có bài viết nào khớp bộ lọc hiện tại.</p>
+    <div class="tt-row" style="justify-content:center;">
+      <a class="tt-btn tt-btn-outline tt-btn-sm" href="/explore">Xem tất cả bài viết</a>
+      <a class="tt-btn tt-btn-primary tt-btn-sm" href="/blog/new">Viết bài đầu tiên</a>
+    </div>
+  </div>
+  {% else %}
+  <div class="tt-grid">
+    {% for post in posts %}
+    <article class="tt-card">
+      <div class="tt-card-media">
+        {% if !post.cover_url.is_empty() %}
+        <img src="{{ post.cover_url }}" alt="{{ post.title }}" loading="lazy">
+        {% else %}
+        <div class="tt-post-fallback">
+          <svg style="width:28px;height:28px;stroke:currentColor;fill:none;stroke-width:1.8;" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/></svg>
+          <span>{{ post.post_kind_label }}</span>
+        </div>
+        {% endif %}
+        <div class="tt-card-overlay-top">
+          <span class="tt-pill-media">{{ post.post_kind_label }}</span>
+          {% if !post.purpose_label.is_empty() %}
+          <span class="tt-pill-media">{{ post.purpose_label }}</span>
+          {% endif %}
+        </div>
+      </div>
 
-<h2 class="tt-h2">Địa điểm phù hợp ({{ places.len() }})</h2>
-{% if has_map %}
-<section class="tt-map-box" data-tt-trip-map style="margin-bottom:20px;">
-  <script type="application/json" class="tt-map-data">{{ map_json|safe }}</script>
+      <h3 class="tt-h3 tt-clamp-2" style="margin:0;"><a href="/b/{{ post.slug }}">{{ post.title }}</a></h3>
+      {% if !post.excerpt.is_empty() %}
+      <p class="tt-muted tt-clamp-2" style="font-size:0.84rem;margin:0;line-height:1.45;">{{ post.excerpt }}</p>
+      {% endif %}
+
+      <div class="tt-meta-inline">
+        <span class="tt-meta-row">
+          <svg class="tt-ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+          <span>{{ post.author_name }}</span>
+        </span>
+        {% if !post.region_name.is_empty() %}
+        <span class="tt-meta-row">
+          <svg class="tt-ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg>
+          <span>{{ post.region_name }}</span>
+        </span>
+        {% endif %}
+        {% if post.duration_days > 0 %}
+        <span class="tt-meta-row tt-tabular">
+          <svg class="tt-ico-sm" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+          <span>{{ post.duration_days }} ngày</span>
+        </span>
+        {% endif %}
+      </div>
+
+      <div class="tt-card-actions">
+        <span class="tt-meta-row tt-tabular" style="font-size:0.8rem;color:var(--text-muted);">
+          <svg class="tt-ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/></svg>
+          {{ post.likes_count }}
+        </span>
+        <span class="tt-meta-row tt-tabular" style="font-size:0.8rem;color:var(--text-muted);">
+          <svg class="tt-ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/></svg>
+          {{ post.comments_count }}
+        </span>
+        <a class="tt-btn tt-btn-outline tt-btn-sm" style="margin-left:auto;" href="/b/{{ post.slug }}">Đọc chi tiết →</a>
+      </div>
+    </article>
+    {% endfor %}
+  </div>
+  {% endif %}
+</section>
+
+{% if !public_trips.is_empty() %}
+<section>
+  <div class="tt-between" style="margin-bottom:12px;">
+    <h2 class="tt-h2" style="margin:0;">Lịch trình cộng đồng nổi bật</h2>
+    <a href="/trips/public">Xem toàn bộ →</a>
+  </div>
+  <div class="tt-grid">
+    {% for t in public_trips %}
+    <article class="tt-card">
+      <div class="tt-card-media">
+        {% if !t.cover_url.is_empty() %}
+        <img src="{{ t.cover_url }}" alt="{{ t.name }}" loading="lazy">
+        {% else %}
+        <div class="tt-post-fallback">
+          <span>{{ t.day_count }} ngày / {{ t.stop_count }} điểm</span>
+        </div>
+        {% endif %}
+        <div class="tt-card-overlay-top">
+          <span class="tt-pill-media tt-tabular">{{ t.day_count }} ngày</span>
+          <span class="tt-pill-media tt-tabular">{{ t.stop_count }} điểm</span>
+        </div>
+      </div>
+      <h3 class="tt-h3 tt-clamp-2" style="margin:0;"><a href="/trips/public/{{ t.id }}">{{ t.name }}</a></h3>
+      <div class="tt-meta-list">
+        <div class="tt-meta-row">
+          <svg class="tt-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg>
+          <span class="tt-clamp-1">{% if !t.departure.is_empty() %}{{ t.departure }}{% else %}Việt Nam{% endif %}</span>
+        </div>
+        <div class="tt-meta-row">
+          <svg class="tt-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+          <span class="tt-clamp-1">{{ t.owner_name }}</span>
+        </div>
+      </div>
+      <div class="tt-card-actions">
+        <a class="tt-btn tt-btn-primary tt-btn-sm" style="flex:1;" href="/trips/public/{{ t.id }}">Xem lịch trình →</a>
+      </div>
+    </article>
+    {% endfor %}
+  </div>
 </section>
 {% endif %}
-<div class="tt-grid" style="margin-bottom:28px;">
-  {% for p in places %}
-  <article class="tt-card">
-    <img class="tt-card-img" src="{{ p.thumb_url }}" alt="{{ p.name }}" loading="lazy">
-    <div class="tt-between">
-      <span class="tt-badge tt-badge-primary">{{ p.category_label }}</span>
-      <span class="tt-muted tt-clamp-1" style="font-size:0.8rem;">{{ p.area }}</span>
-    </div>
-    <h3 class="tt-h3 tt-clamp-2"><a href="/library/{{ p.id }}">{{ p.name }}</a></h3>
-    <p class="tt-muted tt-clamp-2" style="font-size:0.86rem;margin:0;">{{ p.description_short }}</p>
-    <div class="tt-row" style="margin-top:auto;padding-top:6px;">
-      <a class="tt-btn tt-btn-primary" style="flex:1;" href="/library/{{ p.id }}">Xem chi tiết →</a>
-      <button type="button" class="tt-btn tt-btn-outline" onclick="ttFocusMapStop('{{ p.id }}')">Bản đồ</button>
-    </div>
-  </article>
-  {% endfor %}
-</div>
-
-<h2 class="tt-h2">Bài viết cộng đồng ({{ posts.len() }})</h2>
-<div class="tt-grid">
-  {% for post in posts %}
-  <article class="tt-card">
-    <span class="tt-badge">{{ post.post_kind }}</span>
-    <h3 class="tt-h3 tt-clamp-2"><a href="/b/{{ post.slug }}">{{ post.title }}</a></h3>
-    <p class="tt-muted tt-clamp-2" style="font-size:0.86rem;margin:0;">{{ post.excerpt }}</p>
-    <div class="tt-muted" style="font-size:0.82rem;">{{ post.author_name }}</div>
-    <div class="tt-row" style="margin-top:auto;padding-top:6px;">
-      <a class="tt-btn tt-btn-outline" style="flex:1;" href="/b/{{ post.slug }}">Đọc chi tiết →</a>
-    </div>
-  </article>
-  {% endfor %}
-</div>
 {% endblock %}

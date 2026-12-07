@@ -203,7 +203,14 @@ pub struct PostCard {
     pub title: String,
     pub excerpt: String,
     pub post_kind: String,
+    pub post_kind_label: String,
+    pub purpose_label: String,
     pub author_name: String,
+    pub region_name: String,
+    pub cover_url: String,
+    pub likes_count: i64,
+    pub comments_count: i64,
+    pub duration_days: i32,
 }
 
 #[derive(Clone, Debug)]
@@ -273,13 +280,16 @@ struct ExploreTemplate {
     is_authenticated: bool,
     user_display_name: String,
     query: String,
+    selected_kind: String,
+    selected_sort: String,
     selected_region: String,
+    selected_purpose: String,
+    selected_tag: String,
     regions: Vec<RegionOption>,
     tags: Vec<TagChip>,
-    places: Vec<PlaceCard>,
     posts: Vec<PostCard>,
-    has_map: bool,
-    map_json: String,
+    public_trips: Vec<TripCard>,
+    total_places_count: i64,
 }
 
 #[derive(Clone, Debug)]
@@ -648,6 +658,9 @@ struct SearchQuery {
     tag: Option<String>,
     hot: Option<String>,
     tab: Option<String>,
+    kind: Option<String>,
+    sort: Option<String>,
+    purpose: Option<String>,
     page: Option<i64>,
 }
 
@@ -1323,43 +1336,145 @@ async fn load_public_trips(state: &AppState, q: &str, limit: i64) -> Vec<TripCar
     .collect()
 }
 
+fn post_kind_label(kind: &str) -> String {
+    match kind {
+        "trip_share" => "Chia sẻ chuyến đi".to_string(),
+        "place_story" => "Câu chuyện địa điểm".to_string(),
+        "story" => "Ký sự / Trải nghiệm".to_string(),
+        "guide" => "Cẩm nang".to_string(),
+        "review" => "Đánh giá".to_string(),
+        _ => "Bài viết".to_string(),
+    }
+}
+
+fn trip_purpose_label(purpose: &str) -> String {
+    match purpose {
+        "resort" => "Nghỉ dưỡng".to_string(),
+        "backpacking" => "Phượt & Khám phá".to_string(),
+        "group_hangout" => "Tụ tập nhóm".to_string(),
+        "sightseeing" => "Tham quan".to_string(),
+        _ => String::new(),
+    }
+}
+
+fn post_card_from_row(r: sqlx::postgres::PgRow) -> Option<PostCard> {
+    let post_kind = r
+        .try_get("post_kind")
+        .unwrap_or_else(|_| "place_story".to_string());
+    let purpose: String = r.try_get("purpose").unwrap_or_default();
+    let cover_pid: String = r.try_get("cover_place_id").unwrap_or_default();
+    Some(PostCard {
+        slug: r.try_get("slug").ok()?,
+        title: r.try_get("title").ok()?,
+        excerpt: r.try_get("excerpt").unwrap_or_default(),
+        post_kind_label: post_kind_label(&post_kind),
+        post_kind,
+        purpose_label: trip_purpose_label(&purpose),
+        author_name: r.try_get("author_name").unwrap_or_default(),
+        region_name: r.try_get("region_name").unwrap_or_default(),
+        cover_url: if cover_pid.is_empty() {
+            String::new()
+        } else {
+            place_thumb_url(&cover_pid)
+        },
+        likes_count: r.try_get("likes_count").unwrap_or(0),
+        comments_count: r.try_get("comments_count").unwrap_or(0),
+        duration_days: r.try_get("duration_days").unwrap_or(0),
+    })
+}
+
 async fn load_recent_posts(state: &AppState, q: &str, limit: i64) -> Vec<PostCard> {
+    load_explore_posts(state, q, "", "newest", "", "", "", limit).await
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn load_explore_posts(
+    state: &AppState,
+    q: &str,
+    kind: &str,
+    sort: &str,
+    region: &str,
+    purpose: &str,
+    tag: &str,
+    limit: i64,
+) -> Vec<PostCard> {
     let pattern = if q.trim().is_empty() {
         None
     } else {
         Some(format!("%{}%", q.trim()))
     };
-    sqlx::query(
+    let kind_opt = match kind.trim() {
+        "trip_share" | "place_story" => Some(kind.trim().to_string()),
+        _ => None,
+    };
+    let region_opt = if region.trim().is_empty() {
+        None
+    } else {
+        Some(region.trim().to_string())
+    };
+    let purpose_opt = if purpose.trim().is_empty() {
+        None
+    } else {
+        Some(purpose.trim().to_string())
+    };
+    let tag_opt = if tag.trim().is_empty() {
+        None
+    } else {
+        Some(tag.trim().to_string())
+    };
+    let order_clause = if sort == "hot" {
+        "p.hot_score DESC, p.created_at DESC"
+    } else {
+        "p.created_at DESC"
+    };
+    let sql = format!(
         r#"
         SELECT p.slug, p.title, COALESCE(p.excerpt, '') AS excerpt,
-               COALESCE(p.post_kind, 'story') AS post_kind,
-               COALESCE(u.display_name, 'Thành viên') AS author_name
+               COALESCE(p.post_kind, 'place_story') AS post_kind,
+               COALESCE(p.purpose, '') AS purpose,
+               COALESCE(u.display_name, 'Thành viên') AS author_name,
+               COALESCE(rg.name, '') AS region_name,
+               COALESCE(p.likes_count, 0)::bigint AS likes_count,
+               COALESCE(p.comments_count, 0)::bigint AS comments_count,
+               COALESCE(p.duration_days, 0) AS duration_days,
+               COALESCE(
+                   NULLIF(p.primary_place_id, ''),
+                   (SELECT pp.place_id FROM post_places pp WHERE pp.post_id = p.id ORDER BY pp.is_primary DESC, pp.sort_order ASC LIMIT 1),
+                   (SELECT s.place_id FROM stops s WHERE s.trip_id = p.trip_id AND s.place_id IS NOT NULL ORDER BY s.position ASC LIMIT 1),
+                   ''
+               ) AS cover_place_id
         FROM posts p
         LEFT JOIN users u ON u.id = p.author_id
-        WHERE p.deleted_at IS NULL AND p.status = 'published' AND p.visibility = 'public'
-          AND ($1::text IS NULL OR p.title ILIKE $1 OR p.plain_text ILIKE $1)
-        ORDER BY p.created_at DESC
-        LIMIT $2
-        "#,
-    )
-    .bind(pattern)
-    .bind(limit)
-    .fetch_all(state.pool())
-    .await
-    .unwrap_or_default()
-    .into_iter()
-    .filter_map(|r| {
-        Some(PostCard {
-            slug: r.try_get("slug").ok()?,
-            title: r.try_get("title").ok()?,
-            excerpt: r.try_get("excerpt").unwrap_or_default(),
-            post_kind: r
-                .try_get("post_kind")
-                .unwrap_or_else(|_| "story".to_string()),
-            author_name: r.try_get("author_name").unwrap_or_default(),
-        })
-    })
-    .collect()
+        LEFT JOIN regions rg ON rg.id = p.region_id
+        WHERE p.deleted_at IS NULL
+          AND p.status = 'published'
+          AND p.visibility = 'public'
+          AND p.quarantined_at IS NULL
+          AND ($1::text IS NULL OR p.title ILIKE $1 OR COALESCE(p.excerpt, '') ILIKE $1 OR p.plain_text ILIKE $1)
+          AND ($2::text IS NULL OR p.post_kind = $2)
+          AND ($3::text IS NULL OR p.region_id = $3)
+          AND ($4::text IS NULL OR p.purpose = $4)
+          AND ($5::text IS NULL OR EXISTS (
+              SELECT 1 FROM post_tags pt JOIN tags t ON t.id = pt.tag_id
+              WHERE pt.post_id = p.id AND t.slug = $5
+          ))
+        ORDER BY {order_clause}
+        LIMIT $6
+        "#
+    );
+    sqlx::query(&sql)
+        .bind(pattern)
+        .bind(kind_opt)
+        .bind(region_opt)
+        .bind(purpose_opt)
+        .bind(tag_opt)
+        .bind(limit)
+        .fetch_all(state.pool())
+        .await
+        .unwrap_or_default()
+        .into_iter()
+        .filter_map(post_card_from_row)
+        .collect()
 }
 
 async fn load_trip_days(state: &AppState, trip_id: &str, hide_costs: bool) -> Vec<DaySection> {
@@ -1578,11 +1693,38 @@ async fn explore_handler(headers: HeaderMap, Query(q): Query<SearchQuery>) -> Re
     let user = authenticate_request(&state, &headers).await;
     let (is_authenticated, user_display_name) = auth_ctx(&user);
     let query = q.q.unwrap_or_default();
+    let selected_kind = match q.kind.as_deref() {
+        Some("trip_share") => "trip_share".to_string(),
+        Some("place_story") => "place_story".to_string(),
+        _ => "all".to_string(),
+    };
+    let selected_sort = if q.sort.as_deref() == Some("hot") {
+        "hot".to_string()
+    } else {
+        "newest".to_string()
+    };
     let selected_region = q.region.unwrap_or_default();
+    let selected_purpose = q.purpose.unwrap_or_default();
+    let selected_tag = q.tag.unwrap_or_default();
 
     let regions = load_regions(&state).await;
-    let places = load_places(&state, &query, &selected_region, "", 12).await;
-    let posts = load_recent_posts(&state, &query, 12).await;
+    let posts = load_explore_posts(
+        &state,
+        &query,
+        &selected_kind,
+        &selected_sort,
+        &selected_region,
+        &selected_purpose,
+        &selected_tag,
+        18,
+    )
+    .await;
+    let public_trips = load_public_trips(&state, &query, 6).await;
+    let total_places_count: i64 =
+        sqlx::query_scalar("SELECT COUNT(*) FROM places WHERE is_active = true")
+            .fetch_one(state.pool())
+            .await
+            .unwrap_or(0);
     let tags = sqlx::query(
         r#"
         SELECT t.slug, t.name, COUNT(pt.post_id)::bigint AS cnt
@@ -1606,21 +1748,22 @@ async fn explore_handler(headers: HeaderMap, Query(q): Query<SearchQuery>) -> Re
     })
     .collect();
 
-    let (has_map, map_json) = build_places_map_json("Bản đồ địa điểm khám phá", &places);
-
     render_html(
         ExploreTemplate {
             active_nav: "explore",
             is_authenticated,
             user_display_name,
             query,
+            selected_kind,
+            selected_sort,
             selected_region,
+            selected_purpose,
+            selected_tag,
             regions,
             tags,
-            places,
             posts,
-            has_map,
-            map_json,
+            public_trips,
+            total_places_count,
         },
         StatusCode::OK,
     )
@@ -2831,12 +2974,24 @@ async fn tag_detail_handler(headers: HeaderMap, Path(slug): Path<String>) -> Res
     let posts = sqlx::query(
         r#"
         SELECT p.slug, p.title, COALESCE(p.excerpt, '') AS excerpt,
-               COALESCE(p.post_kind, 'story') AS post_kind,
-               COALESCE(u.display_name, 'Thành viên') AS author_name
+               COALESCE(p.post_kind, 'place_story') AS post_kind,
+               COALESCE(p.purpose, '') AS purpose,
+               COALESCE(u.display_name, 'Thành viên') AS author_name,
+               COALESCE(rg.name, '') AS region_name,
+               COALESCE(p.likes_count, 0)::bigint AS likes_count,
+               COALESCE(p.comments_count, 0)::bigint AS comments_count,
+               COALESCE(p.duration_days, 0) AS duration_days,
+               COALESCE(
+                   NULLIF(p.primary_place_id, ''),
+                   (SELECT pp.place_id FROM post_places pp WHERE pp.post_id = p.id ORDER BY pp.is_primary DESC, pp.sort_order ASC LIMIT 1),
+                   (SELECT s.place_id FROM stops s WHERE s.trip_id = p.trip_id AND s.place_id IS NOT NULL ORDER BY s.position ASC LIMIT 1),
+                   ''
+               ) AS cover_place_id
         FROM posts p
         JOIN post_tags pt ON pt.post_id = p.id
         JOIN tags t ON t.id = pt.tag_id
         LEFT JOIN users u ON u.id = p.author_id
+        LEFT JOIN regions rg ON rg.id = p.region_id
         WHERE t.slug = $1 AND p.deleted_at IS NULL AND p.status = 'published' AND p.visibility = 'public'
         ORDER BY p.created_at DESC
         LIMIT 30
@@ -2847,15 +3002,7 @@ async fn tag_detail_handler(headers: HeaderMap, Path(slug): Path<String>) -> Res
     .await
     .unwrap_or_default()
     .into_iter()
-    .filter_map(|r| {
-        Some(PostCard {
-            slug: r.try_get("slug").ok()?,
-            title: r.try_get("title").ok()?,
-            excerpt: r.try_get("excerpt").unwrap_or_default(),
-            post_kind: r.try_get("post_kind").unwrap_or_default(),
-            author_name: r.try_get("author_name").unwrap_or_default(),
-        })
-    })
+    .filter_map(post_card_from_row)
     .collect();
 
     render_html(
@@ -3536,6 +3683,9 @@ pub async fn handle_ui(req: Request) -> Response {
                 "tag" => out.tag = Some(v.into_owned()),
                 "hot" => out.hot = Some(v.into_owned()),
                 "tab" => out.tab = Some(v.into_owned()),
+                "kind" => out.kind = Some(v.into_owned()),
+                "sort" => out.sort = Some(v.into_owned()),
+                "purpose" => out.purpose = Some(v.into_owned()),
                 "page" => out.page = v.parse::<i64>().ok(),
                 _ => {}
             }
