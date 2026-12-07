@@ -1,0 +1,34 @@
+name: CD
+
+on:
+  workflow_run:
+    workflows: ["CI"]
+    branches: [main]
+    types: [completed]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cd-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy to Production Server
+    if: (github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success') && vars.ENABLE_SELF_HOSTED_CD == 'true'
+    runs-on: [self-hosted, linux, x64, trip-tracker-rust]
+    timeout-minutes: 25
+    steps:
+      - name: Pull latest main and deploy Rust Docker stack
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          DEPLOY_DIR: ${{ vars.TRIP_TRACKER_DEPLOY_DIR || '' }}
+        run: |
+          set -euo pipefail
+          TARGET_DIR="${DEPLOY_DIR:-$HOME/Documents/SourceCode/personal/Trip-Tracker-Rust}"
+          cd "$TARGET_DIR"
+          git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GITHUB_TOKEN" | base64 | tr -d '\n')" fetch "https://github.com/${{ github.repository }}.git" main --prune
+          git merge --ff-only FETCH_HEAD
+          ./scripts/cd-deploy.sh --skip-pull --force
