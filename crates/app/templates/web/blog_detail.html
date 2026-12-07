@@ -1,0 +1,91 @@
+{% extends "web/base.html" %}
+{% block title %}{{ post.title }} — TripTracker{% endblock %}
+{% block content %}
+<div style="margin-bottom:12px;"><a href="/explore">← Quay lại Khám phá</a></div>
+
+<article class="tt-card" style="max-width:780px;margin:0 auto 20px;">
+  <div class="tt-between">
+    <span class="tt-badge tt-badge-primary">{{ post.post_kind }}</span>
+    {% if post.is_author %}<a class="tt-btn tt-btn-outline tt-btn-sm" href="/blog/{{ post.slug }}/edit">Chỉnh sửa bài viết</a>{% endif %}
+  </div>
+  <h1 class="tt-h1">{{ post.title }}</h1>
+  <div class="tt-muted" style="font-size:0.88rem;">Tác giả: {{ post.author_name }} • {{ post.created_at }}</div>
+  {% if !post.tags.is_empty() %}
+  <div class="tt-row">
+    {% for tag in post.tags %}
+    <a class="tt-badge" href="/tags/{{ tag.slug }}">#{{ tag.name }}</a>
+    {% endfor %}
+  </div>
+  {% endif %}
+  <div style="border-top:1px solid var(--border);padding-top:14px;white-space:pre-wrap;">{{ post.plain_text }}</div>
+  <div class="tt-row" style="border-top:1px solid var(--border);padding-top:12px;">
+    <button type="button" class="tt-btn tt-btn-outline tt-btn-sm" onclick="likePost('{{ post.slug }}')">Thích (<span id="post-likes">{{ post.like_count }}</span>)</button>
+    <button type="button" class="tt-btn tt-btn-outline tt-btn-sm" onclick="bookmarkPost('{{ post.slug }}')">Lưu bài viết</button>
+    {% if !post.trip_id.is_empty() %}
+    <button type="button" class="tt-btn tt-btn-accent tt-btn-sm" onclick="forkPostTrip('{{ post.slug }}')">Nhân bản lịch trình đính kèm</button>
+    {% endif %}
+  </div>
+</article>
+
+<section class="tt-card" style="max-width:780px;margin:0 auto;">
+  <h2 class="tt-h2">Bình luận ({{ comments.len() }})</h2>
+  {% if is_authenticated %}
+  <form onsubmit="return submitComment(event)" style="margin-bottom:16px;">
+    <div class="tt-field">
+      <textarea class="tt-textarea" id="comment-body" style="min-height:80px;" required placeholder="Viết bình luận của bạn..."></textarea>
+    </div>
+    <button class="tt-btn tt-btn-primary tt-btn-sm" type="submit">Gửi bình luận</button>
+  </form>
+  {% endif %}
+  {% if comments.is_empty() %}
+    <p class="tt-muted" style="margin:0;">Chưa có bình luận nào.</p>
+  {% else %}
+    <div class="tt-stack">
+      {% for c in comments %}
+      <div style="border-top:1px solid var(--border);padding-top:10px;">
+        <div class="tt-between"><strong>{{ c.author_name }}</strong><span class="tt-muted" style="font-size:0.8rem;">{{ c.created_at }}</span></div>
+        <p style="margin:4px 0 0;">{{ c.body }}</p>
+      </div>
+      {% endfor %}
+    </div>
+  {% endif %}
+</section>
+{% endblock %}
+{% block scripts %}
+<script>
+  async function likePost(slug) {
+    try {
+      var res = await ttApi('/api/posts/' + encodeURIComponent(slug) + '/like', { method: 'POST' });
+      var el = document.getElementById('post-likes');
+      if (el && typeof res.likeCount !== 'undefined') el.textContent = res.likeCount;
+      ttToast('Đã cập nhật lượt thích');
+    } catch (e) { ttToast(e.message, true); }
+  }
+  async function bookmarkPost(slug) {
+    try {
+      await ttApi('/api/posts/' + encodeURIComponent(slug) + '/bookmark', { method: 'POST' });
+      ttToast('Đã cập nhật danh sách lưu');
+    } catch (e) { ttToast(e.message, true); }
+  }
+  async function forkPostTrip(slug) {
+    try {
+      var res = await ttApi('/api/posts/' + encodeURIComponent(slug) + '/fork-trip', { method: 'POST' });
+      var id = (res.trip && res.trip.id) || res.id;
+      ttToast('Đã nhân bản lịch trình!');
+      window.location.href = id ? ('/trips/' + id) : '/trips';
+    } catch (e) { ttToast(e.message, true); }
+  }
+  async function submitComment(e) {
+    e.preventDefault();
+    try {
+      await ttApi('/api/posts/{{ post.slug }}/comments', {
+        method: 'POST',
+        body: { body: document.getElementById('comment-body').value }
+      });
+      ttToast('Đã gửi bình luận!');
+      window.location.reload();
+    } catch (err) { ttToast(err.message, true); }
+    return false;
+  }
+</script>
+{% endblock %}

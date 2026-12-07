@@ -1,0 +1,60 @@
+{% extends "web/base.html" %}
+{% block title %}So sánh chuyến đi — TripTracker{% endblock %}
+{% block content %}
+<h1 class="tt-h1">So sánh lịch trình</h1>
+<p class="tt-muted" style="margin-bottom:16px;">Chọn hai chuyến đi công khai hoặc của bạn để đối chiếu số ngày, điểm dừng và ngân sách.</p>
+
+<form method="get" action="/trips/compare" class="tt-card" style="margin-bottom:20px;">
+  <div class="tt-grid-2">
+    <div class="tt-field">
+      <label class="tt-label" for="trip-a">Chuyến đi A</label>
+      <select class="tt-select" id="trip-a" name="a">
+        <option value="">-- Chọn chuyến đi A --</option>
+        {% for t in candidates %}
+        <option value="{{ t.id }}" {% if t.id == selected_a %}selected{% endif %}>{{ t.name }} ({{ t.departure }})</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="tt-field">
+      <label class="tt-label" for="trip-b">Chuyến đi B</label>
+      <select class="tt-select" id="trip-b" name="b">
+        <option value="">-- Chọn chuyến đi B --</option>
+        {% for t in candidates %}
+        <option value="{{ t.id }}" {% if t.id == selected_b %}selected{% endif %}>{{ t.name }} ({{ t.departure }})</option>
+        {% endfor %}
+      </select>
+    </div>
+  </div>
+  <button class="tt-btn tt-btn-primary" type="submit">So sánh ngay</button>
+</form>
+
+{% if has_comparison %}
+{% if has_map %}
+<section class="tt-map-box" data-tt-trip-map style="margin-bottom:20px;">
+  <script type="application/json" class="tt-map-data">{{ map_json|safe }}</script>
+</section>
+{% endif %}
+<div class="tt-grid-2">
+  <section class="tt-card">
+    <h2 class="tt-h2">{{ left.name }}</h2>
+    <div class="tt-row">
+      <span class="tt-badge">{{ left.departure }}</span>
+      <span class="tt-badge tt-badge-primary">{{ left.day_count }} ngày</span>
+      <span class="tt-badge">{{ left.stop_count }} điểm dừng</span>
+    </div>
+    <div class="tt-muted">Ngân sách dự kiến: {{ left.budget }} VNĐ</div>
+    <a class="tt-btn tt-btn-outline tt-btn-sm" href="/trips/public/{{ left.id }}">Xem chi tiết A</a>
+  </section>
+  <section class="tt-card">
+    <h2 class="tt-h2">{{ right.name }}</h2>
+    <div class="tt-row">
+      <span class="tt-badge">{{ right.departure }}</span>
+      <span class="tt-badge tt-badge-primary">{{ right.day_count }} ngày</span>
+      <span class="tt-badge">{{ right.stop_count }} điểm dừng</span>
+    </div>
+    <div class="tt-muted">Ngân sách dự kiến: {{ right.budget }} VNĐ</div>
+    <a class="tt-btn tt-btn-outline tt-btn-sm" href="/trips/public/{{ right.id }}">Xem chi tiết B</a>
+  </section>
+</div>
+{% endif %}
+{% endblock %}

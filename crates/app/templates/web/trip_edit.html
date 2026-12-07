@@ -1,0 +1,79 @@
+{% extends "web/base.html" %}
+{% block title %}Chỉnh sửa {{ trip.name }} — TripTracker{% endblock %}
+{% block content %}
+<div style="margin-bottom:12px;"><a href="/trips/{{ trip.id }}">← Quay lại {{ trip.name }}</a></div>
+<section class="tt-card" style="max-width:680px;margin:0 auto;">
+  <h1 class="tt-h1">Chỉnh sửa chuyến đi</h1>
+  <form onsubmit="return saveTrip(event)">
+    <div class="tt-field">
+      <label class="tt-label" for="name">Tên chuyến đi</label>
+      <input class="tt-input" id="name" value="{{ trip.name }}" required>
+    </div>
+    <div class="tt-grid-2">
+      <div class="tt-field">
+        <label class="tt-label" for="departure">Điểm xuất phát</label>
+        <input class="tt-input" id="departure" value="{{ trip.departure }}">
+      </div>
+      <div class="tt-field">
+        <label class="tt-label" for="startDate">Ngày khởi hành</label>
+        <input class="tt-input" id="startDate" type="date" value="{{ trip.start_date }}">
+      </div>
+      <div class="tt-field">
+        <label class="tt-label" for="budget">Ngân sách (VNĐ)</label>
+        <input class="tt-input" id="budget" type="number" value="{{ trip.budget }}">
+      </div>
+      <div class="tt-field">
+        <label class="tt-label" for="visibility">Hiển thị</label>
+        <select class="tt-select" id="visibility">
+          <option value="private" {% if trip.visibility == "private" %}selected{% endif %}>Riêng tư</option>
+          <option value="public" {% if trip.visibility == "public" %}selected{% endif %}>Công khai</option>
+        </select>
+      </div>
+    </div>
+    <div class="tt-between">
+      <button class="tt-btn tt-btn-primary" type="submit">Lưu thay đổi</button>
+      <button class="tt-btn tt-btn-danger" type="button" onclick="deleteTrip()">Xóa chuyến đi</button>
+    </div>
+  </form>
+</section>
+
+{% if has_map %}
+<section class="tt-map-box" data-tt-trip-map style="max-width:680px;margin:16px auto 0;">
+  <script type="application/json" class="tt-map-data">{{ map_json|safe }}</script>
+</section>
+{% endif %}
+{% endblock %}
+{% block scripts %}
+<script>
+  async function saveTrip(e) {
+    e.preventDefault();
+    try {
+      await ttApi('/api/trips/{{ trip.id }}', {
+        method: 'PATCH',
+        body: {
+          name: document.getElementById('name').value,
+          departure: document.getElementById('departure').value,
+          startDate: document.getElementById('startDate').value,
+          budget: parseInt(document.getElementById('budget').value || '0', 10),
+          visibility: document.getElementById('visibility').value
+        }
+      });
+      ttToast('Đã lưu thay đổi!');
+      setTimeout(function () { window.location.href = '/trips/{{ trip.id }}'; }, 600);
+    } catch (err) {
+      ttToast(err.message, true);
+    }
+    return false;
+  }
+  async function deleteTrip() {
+    if (!confirm('Bạn có chắc muốn xóa chuyến đi này?')) return;
+    try {
+      await ttApi('/api/trips/{{ trip.id }}', { method: 'DELETE' });
+      ttToast('Đã xóa chuyến đi');
+      window.location.href = '/trips';
+    } catch (err) {
+      ttToast(err.message, true);
+    }
+  }
+</script>
+{% endblock %}

@@ -1,0 +1,19 @@
+{% extends "web/base.html" %}
+{% block title %}{{ page_title }} — TripTracker{% endblock %}
+{% block content %}
+<article class="tt-card" style="max-width:780px;margin:0 auto;">
+  <span class="tt-badge tt-badge-primary" style="width:fit-content;">{{ badge }}</span>
+  <h1 class="tt-h1">{{ page_title }}</h1>
+  <p class="tt-muted">{{ subtitle }}</p>
+  <div style="border-top:1px solid var(--border);padding-top:14px;">
+    {% for p in paragraphs %}
+      <p>{{ p }}</p>
+    {% endfor %}
+  </div>
+  {% if !cta_href.is_empty() %}
+  <div class="tt-row" style="margin-top:10px;">
+    <a class="tt-btn tt-btn-primary" href="{{ cta_href }}">{{ cta_label }}</a>
+  </div>
+  {% endif %}
+</article>
+{% endblock %}

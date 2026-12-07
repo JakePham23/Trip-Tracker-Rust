@@ -1,0 +1,90 @@
+{% extends "admin/base.html" %}
+{% block title %}Người dùng · Cổng Quản trị Trip-Tracker{% endblock %}
+{% block content %}
+<div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;">
+  <div>
+    <h1>Danh bạ người dùng &amp; phân quyền</h1>
+    <p class="muted" style="margin:4px 0 0 0;">Tra cứu tài khoản và cập nhật vai trò vận hành (User / Moderator / Admin).</p>
+  </div>
+  <form method="get" action="/users" class="filter-bar">
+    <input type="text" name="q" value="{{ filter_q }}" placeholder="Tìm email hoặc tên..." class="input" />
+    <select name="role" class="select" aria-label="Vai trò">
+      <option value="" {% if filter_role == "" %}selected{% endif %}>Tất cả vai trò</option>
+      <option value="user" {% if filter_role == "user" %}selected{% endif %}>User</option>
+      <option value="moderator" {% if filter_role == "moderator" %}selected{% endif %}>Moderator</option>
+      <option value="admin" {% if filter_role == "admin" %}selected{% endif %}>Admin</option>
+    </select>
+    <button type="submit" class="btn btn-primary">Tìm</button>
+  </form>
+</div>
+
+<section class="grid-kpi">
+  <div class="card"><div class="kpi-label">Tổng tài khoản</div><div class="kpi-val">{{ total_users }}</div></div>
+  <div class="card"><div class="kpi-label">Quản trị viên (Admin)</div><div class="kpi-val">{{ admin_count }}</div></div>
+  <div class="card"><div class="kpi-label">Kiểm duyệt viên (Mod)</div><div class="kpi-val">{{ moderator_count }}</div></div>
+  <div class="card"><div class="kpi-label">Đã xác minh email</div><div class="kpi-val">{{ verified_count }}</div></div>
+</section>
+
+<section class="card">
+  {% if users.is_empty() %}
+    <p class="muted">Không tìm thấy người dùng phù hợp.</p>
+  {% else %}
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Người dùng</th>
+            <th>Email</th>
+            <th>Vai trò</th>
+            <th>Trạng thái</th>
+            <th>Ngày tạo</th>
+            <th>Đổi vai trò</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for u in users %}
+          <tr>
+            <td><strong>{{ u.display_name }}</strong><br><code class="muted">{{ u.id }}</code></td>
+            <td>{{ u.email }}</td>
+            <td><span class="badge {% if u.role == "admin" %}badge-ok{% endif %}">{{ u.role }}</span></td>
+            <td>
+              {% if u.email_verified %}
+                <span class="badge badge-ok">Đã xác minh</span>
+              {% else %}
+                <span class="badge badge-warn">Chưa xác minh</span>
+              {% endif %}
+            </td>
+            <td class="muted">{{ u.created_at }}</td>
+            <td>
+              <div class="row-actions">
+                <select id="role-{{ u.id }}" class="select" aria-label="Chọn vai trò mới">
+                  <option value="user" {% if u.role == "user" %}selected{% endif %}>user</option>
+                  <option value="moderator" {% if u.role == "moderator" %}selected{% endif %}>moderator</option>
+                  <option value="admin" {% if u.role == "admin" %}selected{% endif %}>admin</option>
+                </select>
+                <button type="button" class="btn btn-sm btn-primary" onclick="ttSaveRole('{{ u.id }}')">Lưu</button>
+              </div>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% endif %}
+</section>
+
+<script>
+  async function ttSaveRole(userId) {
+    var sel = document.getElementById('role-' + userId);
+    if (!sel) return;
+    var res = await fetch('/api/users/' + encodeURIComponent(userId) + '/role', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'same-origin',
+      body: JSON.stringify({ role: sel.value })
+    });
+    if (res.ok) window.location.reload();
+    else alert('Không thể cập nhật vai trò người dùng.');
+  }
+</script>
+{% endblock %}

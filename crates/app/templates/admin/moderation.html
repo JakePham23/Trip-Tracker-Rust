@@ -1,0 +1,83 @@
+{% extends "admin/base.html" %}
+{% block title %}Kiểm duyệt · Cổng Quản trị Trip-Tracker{% endblock %}
+{% block content %}
+<div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;">
+  <div>
+    <h1>Hàng chờ kiểm duyệt UGC</h1>
+    <p class="muted" style="margin:4px 0 0 0;">Duyệt bài viết cộng đồng và nội dung địa điểm trước khi xuất bản.</p>
+  </div>
+  <form method="get" action="/moderation" class="filter-bar">
+    <select name="status" class="select" aria-label="Trạng thái">
+      <option value="pending_review" {% if filter_status == "pending_review" %}selected{% endif %}>Chờ duyệt</option>
+      <option value="approved" {% if filter_status == "approved" %}selected{% endif %}>Đã duyệt</option>
+      <option value="published" {% if filter_status == "published" %}selected{% endif %}>Đã xuất bản</option>
+      <option value="rejected" {% if filter_status == "rejected" %}selected{% endif %}>Đã từ chối</option>
+    </select>
+    <select name="targetType" class="select" aria-label="Loại nội dung">
+      <option value="all" {% if filter_target_type == "all" %}selected{% endif %}>Tất cả</option>
+      <option value="post" {% if filter_target_type == "post" %}selected{% endif %}>Bài viết</option>
+      <option value="place_content" {% if filter_target_type == "place_content" %}selected{% endif %}>Nội dung địa điểm</option>
+    </select>
+    <button type="submit" class="btn btn-primary">Lọc</button>
+  </form>
+</div>
+
+<section class="card">
+  {% if items.is_empty() %}
+    <p class="muted">Hàng chờ kiểm duyệt đang trống cho bộ lọc hiện tại.</p>
+  {% else %}
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Loại</th>
+            <th>Tiêu đề / Tóm tắt</th>
+            <th>Trạng thái</th>
+            <th>Ngày tạo</th>
+            <th>Quyết định</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for item in items %}
+          <tr>
+            <td><span class="badge">{{ item.target_type }}</span></td>
+            <td>
+              <strong>{{ item.title }}</strong><br>
+              <span class="muted">ID: <code>{{ item.id }}</code> · Tác giả: {{ item.author_label }}</span>
+            </td>
+            <td><span class="badge badge-warn">{{ item.status }}</span></td>
+            <td class="muted">{{ item.created_at }}</td>
+            <td>
+              <div class="row-actions">
+                {% if item.status == "pending_review" %}
+                  <button type="button" class="btn btn-sm btn-primary" onclick="ttMod('{{ item.target_type }}', '{{ item.id }}', 'approve_and_publish')">Duyệt &amp; Xuất bản</button>
+                  <button type="button" class="btn btn-sm" onclick="ttMod('{{ item.target_type }}', '{{ item.id }}', 'reject')">Từ chối</button>
+                {% else if item.status == "approved" %}
+                  <button type="button" class="btn btn-sm btn-primary" onclick="ttMod('{{ item.target_type }}', '{{ item.id }}', 'publish')">Xuất bản</button>
+                {% else if item.status == "published" %}
+                  <button type="button" class="btn btn-sm" onclick="ttMod('{{ item.target_type }}', '{{ item.id }}', 'unpublish')">Gỡ xuất bản</button>
+                {% endif %}
+              </div>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% endif %}
+</section>
+
+<script>
+  async function ttMod(targetType, targetId, action) {
+    var reason = action === 'reject' ? window.prompt('Lý do từ chối (tùy chọn):') : '';
+    var res = await fetch('/api/moderation', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'same-origin',
+      body: JSON.stringify({ targetType: targetType, targetId: targetId, action: action, reason: reason || undefined })
+    });
+    if (res.ok) window.location.reload();
+    else alert('Không thể thực hiện thao tác kiểm duyệt.');
+  }
+</script>
+{% endblock %}

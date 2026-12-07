@@ -1,0 +1,71 @@
+{% extends "web/base.html" %}
+{% block title %}Khám phá — TripTracker{% endblock %}
+{% block content %}
+<div class="tt-between" style="margin-bottom:16px;">
+  <div>
+    <h1 class="tt-h1">Khám phá Việt Nam</h1>
+    <p class="tt-muted" style="margin:0;">Tìm kiếm địa điểm, bài viết cộng đồng và thẻ chủ đề.</p>
+  </div>
+  <a class="tt-btn tt-btn-primary" href="/blog/new">Chia sẻ trải nghiệm</a>
+</div>
+
+<form method="get" action="/explore" class="tt-card" style="margin-bottom:20px;">
+  <div class="tt-row">
+    <input class="tt-input" style="flex:1;min-width:200px;" type="search" name="q" value="{{ query }}" placeholder="Tìm địa điểm, tỉnh thành, món ăn...">
+    <select class="tt-select" style="width:auto;min-width:160px;" name="region">
+      <option value="">Tất cả vùng miền</option>
+      {% for r in regions %}
+      <option value="{{ r.id }}" {% if r.id == selected_region %}selected{% endif %}>{{ r.name }}</option>
+      {% endfor %}
+    </select>
+    <button class="tt-btn tt-btn-primary" type="submit">Tìm kiếm</button>
+  </div>
+</form>
+
+{% if !tags.is_empty() %}
+<div class="tt-row" style="margin-bottom:20px;">
+  {% for tag in tags %}
+  <a class="tt-badge" href="/tags/{{ tag.slug }}">#{{ tag.name }} ({{ tag.post_count }})</a>
+  {% endfor %}
+</div>
+{% endif %}
+
+<h2 class="tt-h2">Địa điểm phù hợp ({{ places.len() }})</h2>
+{% if has_map %}
+<section class="tt-map-box" data-tt-trip-map style="margin-bottom:20px;">
+  <script type="application/json" class="tt-map-data">{{ map_json|safe }}</script>
+</section>
+{% endif %}
+<div class="tt-grid" style="margin-bottom:28px;">
+  {% for p in places %}
+  <article class="tt-card">
+    <img class="tt-card-img" src="{{ p.thumb_url }}" alt="{{ p.name }}" loading="lazy">
+    <div class="tt-between">
+      <span class="tt-badge tt-badge-primary">{{ p.category_label }}</span>
+      <span class="tt-muted tt-clamp-1" style="font-size:0.8rem;">{{ p.area }}</span>
+    </div>
+    <h3 class="tt-h3 tt-clamp-2"><a href="/library/{{ p.id }}">{{ p.name }}</a></h3>
+    <p class="tt-muted tt-clamp-2" style="font-size:0.86rem;margin:0;">{{ p.description_short }}</p>
+    <div class="tt-row" style="margin-top:auto;padding-top:6px;">
+      <a class="tt-btn tt-btn-primary" style="flex:1;" href="/library/{{ p.id }}">Xem chi tiết →</a>
+      <button type="button" class="tt-btn tt-btn-outline" onclick="ttFocusMapStop('{{ p.id }}')">Bản đồ</button>
+    </div>
+  </article>
+  {% endfor %}
+</div>
+
+<h2 class="tt-h2">Bài viết cộng đồng ({{ posts.len() }})</h2>
+<div class="tt-grid">
+  {% for post in posts %}
+  <article class="tt-card">
+    <span class="tt-badge">{{ post.post_kind }}</span>
+    <h3 class="tt-h3 tt-clamp-2"><a href="/b/{{ post.slug }}">{{ post.title }}</a></h3>
+    <p class="tt-muted tt-clamp-2" style="font-size:0.86rem;margin:0;">{{ post.excerpt }}</p>
+    <div class="tt-muted" style="font-size:0.82rem;">{{ post.author_name }}</div>
+    <div class="tt-row" style="margin-top:auto;padding-top:6px;">
+      <a class="tt-btn tt-btn-outline" style="flex:1;" href="/b/{{ post.slug }}">Đọc chi tiết →</a>
+    </div>
+  </article>
+  {% endfor %}
+</div>
+{% endblock %}

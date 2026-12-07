@@ -1,0 +1,238 @@
+{% extends "web/base.html" %}
+{% block title %}{{ place.name }} — Thư viện TripTracker{% endblock %}
+{% block content %}
+<div class="tt-between" style="margin-bottom:12px;">
+  <a href="/library{% if !place.region_id.is_empty() %}?region={{ place.region_id }}{% endif %}">← Quay lại thư viện</a>
+  <div class="tt-row" style="font-size:0.84rem;">
+    <a class="tt-badge" href="#section-overview">01 Khái quát</a>
+    {% if place.has_editorial %}<a class="tt-badge" href="#section-story">02 Câu chuyện</a>{% endif %}
+    {% if !history_events.is_empty() %}<a class="tt-badge" href="#section-history">03 Lịch sử</a>{% endif %}
+    <a class="tt-badge" href="#section-reviews">04 Bản đồ &amp; Đánh giá</a>
+  </div>
+</div>
+
+<article class="tt-hero" id="section-overview">
+  <div class="tt-grid-2">
+    <div>
+      <img class="tt-card-img" style="aspect-ratio:16/11;" src="{{ place.image_url }}" alt="{{ place.name }}">
+    </div>
+    <div class="tt-stack">
+      <div class="tt-row">
+        <span class="tt-badge tt-badge-primary">{{ place.category_label }}</span>
+        {% if place.hot %}<span class="tt-badge tt-badge-accent">Nổi bật</span>{% endif %}
+        <a class="tt-badge" href="/library?region={{ place.region_id }}">{{ place.region_name }}</a>
+        {% if !place.region_merged_name.is_empty() %}<span class="tt-badge">{{ place.region_merged_name }}</span>{% endif %}
+      </div>
+      <h1 class="tt-h1" style="margin:0;">{{ place.name }}</h1>
+      <div class="tt-muted">Khu vực: {{ place.area }}</div>
+      {% if !place.region_note.is_empty() %}<div class="tt-muted" style="font-size:0.84rem;">{{ place.region_note }}</div>{% endif %}
+      <p style="margin:0;">{{ place.description }}</p>
+      {% if !place.editorial_summary.is_empty() %}
+      <p class="tt-muted" style="margin:0;font-style:italic;">{{ place.editorial_summary }}</p>
+      {% endif %}
+      <div class="tt-row">
+        <span class="tt-badge">Thời lượng gợi ý: {{ place.duration_min }} phút</span>
+        {% if !place.price_range.is_empty() %}<span class="tt-badge">Chi phí: {{ place.price_range }}</span>{% endif %}
+        {% if !place.best_time.is_empty() %}<span class="tt-badge">Thời điểm đẹp: {{ place.best_time }}</span>{% endif %}
+      </div>
+      {% if !place.note.is_empty() %}
+      <div style="padding:10px 12px;border-radius:10px;background:var(--surface);border:1px solid var(--border);font-size:0.9rem;">
+        <strong>Kinh nghiệm &amp; Lưu ý:</strong> {{ place.note }}
+      </div>
+      {% endif %}
+      {% if !place.tags.is_empty() %}
+      <div class="tt-row">
+        {% for tg in place.tags %}
+        <a class="tt-badge" href="/library?tag={{ tg }}">#{{ tg }}</a>
+        {% endfor %}
+      </div>
+      {% endif %}
+      <div class="tt-row">
+        <button type="button" class="tt-btn tt-btn-outline" onclick="togglePlaceLike('{{ place.id }}')">
+          Thích (<span id="like-count">{{ like_count }}</span>)
+        </button>
+        <a class="tt-btn tt-btn-primary" href="/library/{{ place.id }}/review">Viết đánh giá ({{ reviews.len() }})</a>
+        {% if place.has_coords %}
+        <a class="tt-btn tt-btn-outline" href="https://www.google.com/maps/search/?api=1&query={{ place.lat_str }},{{ place.lng_str }}" target="_blank" rel="noopener">Google Maps ↗</a>
+        {% else if !place.map_query.is_empty() %}
+        <a class="tt-btn tt-btn-outline" href="https://www.google.com/maps/search/?api=1&query={{ place.map_query }}" target="_blank" rel="noopener">Google Maps ↗</a>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+</article>
+
+{% if !facts.is_empty() %}
+<section class="tt-card" style="margin-bottom:20px;">
+  <h2 class="tt-h2" style="margin-bottom:10px;">Thông tin thực tế đã xác minh ({{ facts.len() }})</h2>
+  <div class="tt-grid-2">
+    {% for f in facts %}
+    <div style="padding:10px 12px;border-radius:10px;border:1px solid var(--border);background:var(--surface-muted);">
+      <div class="tt-between" style="margin-bottom:4px;">
+        <strong style="font-size:0.86rem;">{{ f.label }}</strong>
+        <span class="tt-badge" style="font-size:0.74rem;">Tin cậy {{ f.confidence_pct }}%</span>
+      </div>
+      <div style="font-size:0.92rem;">{{ f.value }}</div>
+    </div>
+    {% endfor %}
+  </div>
+</section>
+{% endif %}
+
+{% if place.has_digest %}
+<section class="tt-card" style="margin-bottom:20px;">
+  <h2 class="tt-h2" style="margin-bottom:10px;">Tổng hợp trải nghiệm (Ưu / Nhược / Mẹo)</h2>
+  <div class="tt-grid">
+    {% if !place.pros.is_empty() %}
+    <div style="padding:12px;border-radius:10px;border:1px solid var(--border);background:var(--surface-muted);">
+      <strong style="color:var(--success);">Điểm cộng</strong>
+      <ul style="margin:8px 0 0;padding-left:18px;font-size:0.9rem;">
+        {% for item in place.pros %}<li>{{ item }}</li>{% endfor %}
+      </ul>
+    </div>
+    {% endif %}
+    {% if !place.cons.is_empty() %}
+    <div style="padding:12px;border-radius:10px;border:1px solid var(--border);background:var(--surface-muted);">
+      <strong style="color:var(--warning);">Lưu ý hạn chế</strong>
+      <ul style="margin:8px 0 0;padding-left:18px;font-size:0.9rem;">
+        {% for item in place.cons %}<li>{{ item }}</li>{% endfor %}
+      </ul>
+    </div>
+    {% endif %}
+    {% if !place.tips.is_empty() %}
+    <div style="padding:12px;border-radius:10px;border:1px solid var(--border);background:var(--surface-muted);">
+      <strong style="color:var(--primary);">Mẹo đi thực tế</strong>
+      <ul style="margin:8px 0 0;padding-left:18px;font-size:0.9rem;">
+        {% for item in place.tips %}<li>{{ item }}</li>{% endfor %}
+      </ul>
+    </div>
+    {% endif %}
+  </div>
+</section>
+{% endif %}
+
+{% if !place.editorial_body_html.is_empty() %}
+<section class="tt-card" id="section-story" style="margin-bottom:20px;">
+  <h2 class="tt-h2" style="margin-bottom:10px;">02 Câu chuyện &amp; Khám phá chi tiết</h2>
+  <div style="font-size:0.96rem;line-height:1.7;">
+    {{ place.editorial_body_html|safe }}
+  </div>
+</section>
+{% endif %}
+
+{% if !history_events.is_empty() %}
+<section class="tt-card" id="section-history" style="margin-bottom:20px;">
+  <h2 class="tt-h2" style="margin-bottom:10px;">03 Dòng thời gian lịch sử ({{ history_events.len() }})</h2>
+  <div class="tt-stack">
+    {% for ev in history_events %}
+    <div style="border-left:3px solid var(--primary);padding-left:12px;">
+      <span class="tt-badge tt-badge-primary" style="margin-bottom:4px;">{{ ev.date_text }}</span>
+      <div style="font-weight:700;">{{ ev.title }}</div>
+      <p class="tt-muted" style="margin:4px 0 0;font-size:0.9rem;">{{ ev.description }}</p>
+    </div>
+    {% endfor %}
+  </div>
+</section>
+{% endif %}
+
+{% if place.has_coords %}
+<section class="tt-card" id="section-reviews" style="margin-bottom:20px;">
+  <h2 class="tt-h2" style="margin-bottom:8px;">04 Bản đồ vị trí</h2>
+  <div class="tt-map-box" data-tt-map data-lat="{{ place.lat_str }}" data-lng="{{ place.lng_str }}" data-label="{{ place.name }}"></div>
+</section>
+{% endif %}
+
+{% if !media_links.is_empty() || !sources.is_empty() %}
+<section class="tt-card" style="margin-bottom:20px;">
+  <h2 class="tt-h2" style="margin-bottom:10px;">Video &amp; Nguồn tham khảo ({{ sources.len() }})</h2>
+  {% if !media_links.is_empty() %}
+  <div class="tt-stack" style="margin-bottom:12px;">
+    {% for m in media_links %}
+    <div class="tt-between" style="padding:8px 10px;border:1px solid var(--border);border-radius:10px;">
+      <div><span class="tt-badge">{{ m.platform }}</span> <strong>{{ m.title }}</strong></div>
+      <a class="tt-btn tt-btn-outline tt-btn-sm" href="{{ m.url }}" target="_blank" rel="noopener">Mở video ↗</a>
+    </div>
+    {% endfor %}
+  </div>
+  {% endif %}
+  {% if !sources.is_empty() %}
+  <div class="tt-grid-2">
+    {% for s in sources %}
+    <a class="tt-card" style="padding:10px 12px;" href="{{ s.url }}" target="_blank" rel="noopener">
+      <div class="tt-between">
+        <span class="tt-badge tt-badge-primary">{{ s.kind_label }}</span>
+        {% if !s.license.is_empty() %}<span class="tt-muted" style="font-size:0.78rem;">{{ s.license }}</span>{% endif %}
+      </div>
+      <div style="font-weight:600;font-size:0.9rem;">{{ s.title }}</div>
+    </a>
+    {% endfor %}
+  </div>
+  {% endif %}
+</section>
+{% endif %}
+
+{% if !featured_trips.is_empty() %}
+<section class="tt-card" style="margin-bottom:20px;">
+  <h2 class="tt-h2" style="margin-bottom:10px;">Chuyến đi công khai đi qua địa điểm này</h2>
+  <div class="tt-grid-2">
+    {% for t in featured_trips %}
+    <a class="tt-card" style="padding:12px;" href="/trips/public/{{ t.id }}">
+      <strong>{{ t.name }}</strong>
+      <div class="tt-muted" style="font-size:0.84rem;">{{ t.departure }} • Tác giả: {{ t.owner_name }}</div>
+    </a>
+    {% endfor %}
+  </div>
+</section>
+{% endif %}
+
+{% if !nearby_places.is_empty() %}
+<section class="tt-card" style="margin-bottom:20px;">
+  <h2 class="tt-h2" style="margin-bottom:10px;">Địa điểm lân cận cùng vùng {{ place.region_name }}</h2>
+  <div class="tt-grid">
+    {% for np in nearby_places %}
+    <a class="tt-card" style="padding:12px;" href="/library/{{ np.id }}">
+      <span class="tt-badge tt-badge-primary">{{ np.category_label }}</span>
+      <strong>{{ np.name }}</strong>
+      <div class="tt-muted" style="font-size:0.82rem;">{{ np.area }} • {{ np.duration_min }} phút</div>
+    </a>
+    {% endfor %}
+  </div>
+</section>
+{% endif %}
+
+<section class="tt-card">
+  <div class="tt-between">
+    <h2 class="tt-h2" style="margin:0;">Đánh giá từ cộng đồng ({{ reviews.len() }})</h2>
+    <a class="tt-btn tt-btn-outline tt-btn-sm" href="/library/{{ place.id }}/review">Thêm đánh giá</a>
+  </div>
+  {% if reviews.is_empty() %}
+    <p class="tt-muted">Chưa có đánh giá nào. Hãy là người đầu tiên chia sẻ cảm nhận!</p>
+  {% else %}
+    <div class="tt-stack">
+      {% for rev in reviews %}
+      <div style="border-top:1px solid var(--border);padding-top:12px;">
+        <div class="tt-between">
+          <strong>{{ rev.author_name }}</strong>
+          <span class="tt-badge tt-badge-accent">{{ rev.rating }}/5 ★</span>
+        </div>
+        <p style="margin:6px 0 0;">{{ rev.body }}</p>
+      </div>
+      {% endfor %}
+    </div>
+  {% endif %}
+</section>
+{% endblock %}
+{% block scripts %}
+<script>
+  async function togglePlaceLike(id) {
+    try {
+      var res = await ttApi('/api/places/' + encodeURIComponent(id) + '/like', { method: 'POST' });
+      var el = document.getElementById('like-count');
+      if (el && typeof res.likeCount !== 'undefined') el.textContent = res.likeCount;
+      ttToast('Đã cập nhật lượt thích');
+    } catch (e) {
+      ttToast(e.message || 'Vui lòng đăng nhập để thích địa điểm', true);
+    }
+  }
+</script>
+{% endblock %}

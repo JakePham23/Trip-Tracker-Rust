@@ -1,0 +1,55 @@
+{% extends "web/base.html" %}
+{% block title %}Bảo mật tài khoản — TripTracker{% endblock %}
+{% block content %}
+<div style="margin-bottom:12px;"><a href="/me">← Quay lại Không gian cá nhân</a></div>
+<h1 class="tt-h1">Bảo mật &amp; Quyền riêng tư</h1>
+{% if !is_authenticated %}
+  <div class="tt-card"><p class="tt-muted" style="margin:0;">Vui lòng <a href="/login?next=/settings/security">đăng nhập</a> để cài đặt bảo mật.</p></div>
+{% else %}
+  <div class="tt-grid-2">
+    <section class="tt-card">
+      <h2 class="tt-h2">Xác thực hai lớp (2FA / TOTP)</h2>
+      <p class="tt-muted">Trạng thái: {% if has_2fa %}<strong style="color:var(--success);">Đã bật</strong>{% else %}<strong>Chưa bật</strong>{% endif %}</p>
+      <div class="tt-row">
+        {% if !has_2fa %}
+          <button type="button" class="tt-btn tt-btn-primary tt-btn-sm" onclick="setup2fa()">Thiết lập 2FA</button>
+        {% else %}
+          <button type="button" class="tt-btn tt-btn-danger tt-btn-sm" onclick="disable2fa()">Tắt 2FA</button>
+        {% endif %}
+      </div>
+      <div id="twofa-box" class="tt-alert" style="display:none;"></div>
+    </section>
+
+    <section class="tt-card">
+      <h2 class="tt-h2">Dữ liệu cá nhân (Nghị định 13/2023)</h2>
+      <p class="tt-muted">Bạn có thể tải xuống toàn bộ dữ liệu hoặc yêu cầu xóa tài khoản.</p>
+      <div class="tt-row">
+        <a class="tt-btn tt-btn-outline tt-btn-sm" href="/api/account/export">Xuất dữ liệu JSON</a>
+      </div>
+    </section>
+  </div>
+{% endif %}
+{% endblock %}
+{% block scripts %}
+<script>
+  async function setup2fa() {
+    try {
+      var res = await ttApi('/api/auth/2fa/setup', { method: 'POST', body: {} });
+      var box = document.getElementById('twofa-box');
+      if (box) {
+        box.textContent = 'Mã bí mật TOTP: ' + (res.secret || JSON.stringify(res));
+        box.style.display = 'block';
+      }
+    } catch (e) { ttToast(e.message, true); }
+  }
+  async function disable2fa() {
+    var code = prompt('Nhập mã OTP hoặc mật khẩu xác nhận:');
+    if (!code) return;
+    try {
+      await ttApi('/api/auth/2fa/disable', { method: 'POST', body: { code: code } });
+      ttToast('Đã tắt 2FA');
+      window.location.reload();
+    } catch (e) { ttToast(e.message, true); }
+  }
+</script>
+{% endblock %}

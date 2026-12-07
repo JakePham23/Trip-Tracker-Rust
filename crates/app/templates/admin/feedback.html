@@ -1,0 +1,110 @@
+{% extends "admin/base.html" %}
+{% block title %}Phản hồi · Cổng Quản trị Trip-Tracker{% endblock %}
+{% block content %}
+<div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;">
+  <div>
+    <h1>Hộp thư phản hồi &amp; SLA</h1>
+    <p class="muted" style="margin:4px 0 0 0;">Phân loại, cập nhật trạng thái và phản hồi trực tiếp cho người dùng.</p>
+  </div>
+  <form method="get" action="/feedback" class="filter-bar">
+    <select name="status" class="select" aria-label="Trạng thái">
+      <option value="" {% if filter_status == "" %}selected{% endif %}>Tất cả trạng thái</option>
+      <option value="new" {% if filter_status == "new" %}selected{% endif %}>Mới tiếp nhận</option>
+      <option value="triaged" {% if filter_status == "triaged" %}selected{% endif %}>Đã phân loại</option>
+      <option value="in_progress" {% if filter_status == "in_progress" %}selected{% endif %}>Đang xử lý</option>
+      <option value="waiting_user" {% if filter_status == "waiting_user" %}selected{% endif %}>Chờ người dùng</option>
+      <option value="answered" {% if filter_status == "answered" %}selected{% endif %}>Đã trả lời</option>
+      <option value="closed" {% if filter_status == "closed" %}selected{% endif %}>Đã đóng</option>
+    </select>
+    <select name="priority" class="select" aria-label="Độ ưu tiên">
+      <option value="" {% if filter_priority == "" %}selected{% endif %}>Mọi mức độ</option>
+      <option value="urgent" {% if filter_priority == "urgent" %}selected{% endif %}>Khẩn cấp</option>
+      <option value="high" {% if filter_priority == "high" %}selected{% endif %}>Cao</option>
+      <option value="normal" {% if filter_priority == "normal" %}selected{% endif %}>Bình thường</option>
+      <option value="low" {% if filter_priority == "low" %}selected{% endif %}>Thấp</option>
+    </select>
+    <button type="submit" class="btn btn-primary">Lọc</button>
+  </form>
+</div>
+
+<section class="grid-kpi">
+  <div class="card"><div class="kpi-label">Đang mở</div><div class="kpi-val">{{ open_count }}</div></div>
+  <div class="card"><div class="kpi-label">Quá hạn SLA</div><div class="kpi-val">{{ sla_breached_count }}</div></div>
+  <div class="card"><div class="kpi-label">Đã trả lời</div><div class="kpi-val">{{ answered_count }}</div></div>
+  <div class="card"><div class="kpi-label">Tổng hiển thị</div><div class="kpi-val">{{ tickets.len() }}</div></div>
+</section>
+
+<section class="card">
+  {% if tickets.is_empty() %}
+    <p class="muted">Không có phiếu phản hồi nào khớp bộ lọc.</p>
+  {% else %}
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Mã phiếu</th>
+            <th>Tiêu đề &amp; ngữ cảnh</th>
+            <th>Trạng thái / Ưu tiên</th>
+            <th>SLA</th>
+            <th>Thao tác nhanh</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for t in tickets %}
+          <tr>
+            <td><code>{{ t.ticket_code }}</code><br><span class="muted">{{ t.fb_type }}</span></td>
+            <td>
+              <strong>{{ t.subject }}</strong><br>
+              <span class="muted">{{ t.category }} · {{ t.page_path }}</span>
+            </td>
+            <td>
+              <span class="badge">{{ t.status_label }}</span>
+              <span class="badge {% if t.priority == "urgent" || t.priority == "high" %}badge-err{% endif %}">{{ t.priority }}</span>
+            </td>
+            <td>
+              {% if t.sla_breached %}
+                <span class="badge badge-err">Quá hạn SLA</span>
+              {% else %}
+                <span class="badge badge-ok">Trong hạn</span>
+              {% endif %}
+            </td>
+            <td>
+              <div class="row-actions">
+                <button type="button" class="btn btn-sm" onclick="ttTriage('{{ t.id }}', 'triaged')">Phân loại</button>
+                <button type="button" class="btn btn-sm" onclick="ttTriage('{{ t.id }}', 'in_progress')">Xử lý</button>
+                <button type="button" class="btn btn-sm btn-primary" onclick="ttReply('{{ t.id }}')">Trả lời</button>
+              </div>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% endif %}
+</section>
+
+<script>
+  async function ttTriage(id, status) {
+    var res = await fetch('/api/feedback/' + encodeURIComponent(id), {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'same-origin',
+      body: JSON.stringify({ status: status })
+    });
+    if (res.ok) window.location.reload();
+    else alert('Không thể cập nhật trạng thái phiếu.');
+  }
+  async function ttReply(id) {
+    var msg = window.prompt('Nhập nội dung trả lời cho người dùng:');
+    if (!msg || !msg.trim()) return;
+    var res = await fetch('/api/feedback/' + encodeURIComponent(id) + '/reply', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'same-origin',
+      body: JSON.stringify({ body: msg.trim(), isInternal: false })
+    });
+    if (res.ok) window.location.reload();
+    else alert('Không thể gửi trả lời.');
+  }
+</script>
+{% endblock %}

@@ -1,0 +1,47 @@
+{% extends "web/base.html" %}
+{% block title %}Đánh giá {{ place_name }} — TripTracker{% endblock %}
+{% block content %}
+<div style="margin-bottom:12px;"><a href="/library/{{ place_id }}">← Quay lại {{ place_name }}</a></div>
+<section class="tt-card" style="max-width:640px;margin:0 auto;">
+  <h1 class="tt-h1">Đánh giá địa điểm: {{ place_name }}</h1>
+  <p class="tt-muted">Chia sẻ trải nghiệm thực tế của bạn để giúp cộng đồng lên kế hoạch tốt hơn.</p>
+  <form id="review-form" onsubmit="return submitReview(event)">
+    <div class="tt-field">
+      <label class="tt-label" for="rating">Số sao (1 - 5)</label>
+      <select class="tt-select" id="rating" name="rating">
+        <option value="5">5 sao — Rất tuyệt vời</option>
+        <option value="4">4 sao — Hài lòng</option>
+        <option value="3">3 sao — Bình thường</option>
+        <option value="2">2 sao — Chưa tốt</option>
+        <option value="1">1 sao — Rất tệ</option>
+      </select>
+    </div>
+    <div class="tt-field">
+      <label class="tt-label" for="body">Nhận xét chi tiết</label>
+      <textarea class="tt-textarea" id="body" name="body" required placeholder="Góc chụp đẹp, giá cả, thời điểm nên đi..."></textarea>
+    </div>
+    <button class="tt-btn tt-btn-primary" type="submit">Gửi đánh giá</button>
+  </form>
+</section>
+{% endblock %}
+{% block scripts %}
+<script>
+  async function submitReview(e) {
+    e.preventDefault();
+    try {
+      await ttApi('/api/places/{{ place_id }}/reviews', {
+        method: 'POST',
+        body: {
+          rating: parseInt(document.getElementById('rating').value, 10),
+          body: document.getElementById('body').value
+        }
+      });
+      ttToast('Đã gửi đánh giá!');
+      setTimeout(function () { window.location.href = '/library/{{ place_id }}'; }, 700);
+    } catch (err) {
+      ttToast(err.message, true);
+    }
+    return false;
+  }
+</script>
+{% endblock %}

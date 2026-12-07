@@ -1,0 +1,106 @@
+{% extends "web/base.html" %}
+{% block title %}Đăng nhập — TripTracker{% endblock %}
+{% block content %}
+<section class="tt-card" style="max-width:460px;margin:20px auto;">
+  <h1 class="tt-h1">Đăng nhập</h1>
+  <p class="tt-muted">Chào mừng bạn quay trở lại TripTracker.</p>
+  {% if is_authenticated %}
+  <div style="margin-bottom:14px;padding:10px 12px;border-radius:10px;border:1px solid var(--primary);background:var(--surface-muted);font-size:0.9rem;">
+    Bạn đang đăng nhập với tên <strong>{{ user_display_name }}</strong>. <a href="/me" style="font-weight:600;">Vào trang cá nhân →</a>
+  </div>
+  {% endif %}
+  <div id="login-error" style="display:none;margin-bottom:12px;padding:10px 12px;border-radius:10px;border:1px solid var(--danger);background:var(--surface-muted);color:var(--danger);font-size:0.9rem;"></div>
+  <form id="login-form" onsubmit="return doLogin(event)">
+    <div class="tt-field">
+      <label class="tt-label" for="identifier">Email hoặc tên người dùng</label>
+      <input class="tt-input" id="identifier" required autocomplete="username">
+    </div>
+    <div class="tt-field">
+      <label class="tt-label" for="password">Mật khẩu</label>
+      <input class="tt-input" id="password" type="password" required autocomplete="current-password">
+    </div>
+    <button id="login-btn" class="tt-btn tt-btn-primary" style="width:100%;" type="submit">Đăng nhập</button>
+  </form>
+  <form id="mfa-form" style="display:none;" onsubmit="return doLogin2fa(event)">
+    <div class="tt-field">
+      <label class="tt-label" for="mfa-code">Mã xác thực 2FA (6 chữ số)</label>
+      <input class="tt-input" id="mfa-code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required autocomplete="one-time-code" placeholder="000000">
+    </div>
+    <button id="mfa-btn" class="tt-btn tt-btn-primary" style="width:100%;" type="submit">Xác nhận 2FA</button>
+  </form>
+  <div class="tt-between" style="margin-top:14px;font-size:0.88rem;">
+    <a href="/forgot-password">Quên mật khẩu?</a>
+    <a href="/magic-link">Đăng nhập không mật khẩu</a>
+  </div>
+  <div style="margin-top:12px;font-size:0.88rem;">
+    Chưa có tài khoản? <a href="/register">Đăng ký ngay</a>
+  </div>
+</section>
+{% endblock %}
+{% block scripts %}
+<script>
+  var __mfaChallengeToken = '';
+  function getNextUrl() {
+    var next = new URLSearchParams(window.location.search).get('next') || '/me';
+    return (next.startsWith('/') && !next.startsWith('//')) ? next : '/me';
+  }
+  async function doLogin(e) {
+    e.preventDefault();
+    var errBox = document.getElementById('login-error');
+    var btn = document.getElementById('login-btn');
+    errBox.style.display = 'none';
+    btn.disabled = true;
+    try {
+      var res = await ttApi('/api/auth/login', {
+        method: 'POST',
+        body: {
+          identifier: document.getElementById('identifier').value.trim(),
+          password: document.getElementById('password').value
+        }
+      });
+      if (res.requiresMfa && res.challengeToken) {
+        __mfaChallengeToken = res.challengeToken;
+        document.getElementById('login-form').style.display = 'none';
+        document.getElementById('mfa-form').style.display = 'block';
+        document.getElementById('mfa-code').focus();
+        ttToast('Vui lòng nhập mã 2FA để hoàn tất đăng nhập.');
+        return false;
+      }
+      ttToast('Đăng nhập thành công!');
+      window.location.href = getNextUrl();
+    } catch (err) {
+      errBox.textContent = err.message;
+      errBox.style.display = 'block';
+      ttToast(err.message, true);
+    } finally {
+      btn.disabled = false;
+    }
+    return false;
+  }
+  async function doLogin2fa(e) {
+    e.preventDefault();
+    var errBox = document.getElementById('login-error');
+    var btn = document.getElementById('mfa-btn');
+    errBox.style.display = 'none';
+    btn.disabled = true;
+    try {
+      await ttApi('/api/auth/login/2fa', {
+        method: 'POST',
+        body: {
+          challengeToken: __mfaChallengeToken,
+          code: document.getElementById('mfa-code').value.trim()
+        }
+      });
+      ttToast('Đăng nhập thành công!');
+      window.location.href = getNextUrl();
+    } catch (err) {
+      errBox.textContent = err.message;
+      errBox.style.display = 'block';
+      ttToast(err.message, true);
+    } finally {
+      btn.disabled = false;
+    }
+    return false;
+  }
+</script>
+{% endblock %}

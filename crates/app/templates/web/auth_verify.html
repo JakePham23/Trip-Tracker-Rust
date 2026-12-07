@@ -1,0 +1,30 @@
+{% extends "web/base.html" %}
+{% block title %}Xác thực Email — TripTracker{% endblock %}
+{% block content %}
+<section class="tt-card" style="max-width:460px;margin:20px auto;text-align:center;">
+  <h1 class="tt-h1">Xác thực địa chỉ Email</h1>
+  <p class="tt-muted">Xác nhận email giúp bảo vệ tài khoản và nhận nhắc lịch trình.</p>
+  {% if !token.is_empty() %}
+    <button type="button" class="tt-btn tt-btn-primary" onclick="verifyEmail('{{ token }}')">Xác thực ngay</button>
+  {% else %}
+    <button type="button" class="tt-btn tt-btn-outline" onclick="resendEmail()">Gửi lại email xác thực</button>
+  {% endif %}
+</section>
+{% endblock %}
+{% block scripts %}
+<script>
+  async function verifyEmail(tok) {
+    try {
+      await ttApi('/api/auth/verify-email', { method: 'POST', body: { token: tok } });
+      ttToast('Xác thực email thành công!');
+      window.location.href = '/me';
+    } catch (err) { ttToast(err.message, true); }
+  }
+  async function resendEmail() {
+    try {
+      await ttApi('/api/auth/resend-verification', { method: 'POST', body: {} });
+      ttToast('Đã gửi lại email xác thực!');
+    } catch (err) { ttToast(err.message, true); }
+  }
+</script>
+{% endblock %}

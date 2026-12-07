@@ -1,0 +1,116 @@
+{% extends "web/base.html" %}
+{% block title %}Chuyến đi của tôi — TripTracker{% endblock %}
+{% block content %}
+<div class="tt-between" style="margin-bottom:16px;">
+  <div>
+    <h1 class="tt-h1">Chuyến đi của tôi</h1>
+    <p class="tt-muted" style="margin:0;">Quản lý lịch trình cá nhân và các chuyến đi cùng nhóm.</p>
+  </div>
+  {% if is_authenticated %}
+    <button type="button" class="tt-btn tt-btn-primary" onclick="document.getElementById('new-trip-box').style.display='block'">+ Tạo chuyến đi mới</button>
+  {% else %}
+    <a class="tt-btn tt-btn-primary" href="/login?next=/trips">Đăng nhập để tạo chuyến đi</a>
+  {% endif %}
+</div>
+
+{% if is_authenticated %}
+<section id="new-trip-box" class="tt-card" style="display:none;margin-bottom:20px;">
+  <h2 class="tt-h2">Tạo chuyến đi mới</h2>
+  <form onsubmit="return createTrip(event)">
+    <div class="tt-grid-2">
+      <div class="tt-field">
+        <label class="tt-label" for="trip-name">Tên chuyến đi</label>
+        <input class="tt-input" id="trip-name" required placeholder="VD: Đà Lạt 3 ngày 2 đêm">
+      </div>
+      <div class="tt-field">
+        <label class="tt-label" for="trip-departure">Điểm xuất phát</label>
+        <input class="tt-input" id="trip-departure" value="TP.HCM">
+      </div>
+      <div class="tt-field">
+        <label class="tt-label" for="trip-start">Ngày bắt đầu</label>
+        <input class="tt-input" id="trip-start" type="date" value="2026-06-01">
+      </div>
+      <div class="tt-field">
+        <label class="tt-label" for="trip-visibility">Chế độ hiển thị</label>
+        <select class="tt-select" id="trip-visibility">
+          <option value="private">Riêng tư</option>
+          <option value="public">Công khai</option>
+        </select>
+      </div>
+    </div>
+    <div class="tt-row">
+      <button class="tt-btn tt-btn-primary" type="submit">Lưu chuyến đi</button>
+      <button class="tt-btn tt-btn-outline" type="button" onclick="document.getElementById('new-trip-box').style.display='none'">Hủy</button>
+    </div>
+  </form>
+</section>
+{% endif %}
+
+{% if !is_authenticated %}
+  <div class="tt-card">
+    <h2 class="tt-h2">Bạn chưa đăng nhập</h2>
+    <p class="tt-muted">Đăng nhập để xem và đồng bộ lịch trình của bạn, hoặc khám phá các chuyến đi cộng đồng đang mở.</p>
+    <div class="tt-row">
+      <a class="tt-btn tt-btn-primary" href="/login?next=/trips">Đăng nhập</a>
+      <a class="tt-btn tt-btn-outline" href="/trips/public">Xem chuyến đi cộng đồng</a>
+    </div>
+  </div>
+{% else if trips.is_empty() %}
+  <div class="tt-card">
+    <h2 class="tt-h2">Chưa có chuyến đi nào</h2>
+    <p class="tt-muted">Nhấn "+ Tạo chuyến đi mới" hoặc sao chép một lịch trình mẫu từ cộng đồng.</p>
+    <a class="tt-btn tt-btn-outline" href="/trips/public">Khám phá chuyến đi cộng đồng</a>
+  </div>
+{% else %}
+  <div class="tt-grid">
+    {% for t in trips %}
+    <article class="tt-card">
+      {% if !t.cover_url.is_empty() %}
+      <img class="tt-card-img" src="{{ t.cover_url }}" alt="{{ t.name }}" loading="lazy">
+      {% else %}
+      <div class="tt-cover-fallback">{{ t.day_count }} ngày • {{ t.stop_count }} điểm dừng</div>
+      {% endif %}
+      <div class="tt-between">
+        <span class="tt-badge tt-badge-primary">{{ t.status_label }}</span>
+        <span class="tt-badge">{{ t.visibility_label }}</span>
+      </div>
+      <h3 class="tt-h3 tt-clamp-2"><a href="/trips/{{ t.id }}">{{ t.name }}</a></h3>
+      <div class="tt-muted tt-clamp-1 tt-tabular" style="font-size:0.84rem;">Xuất phát: {{ t.departure }}{% if !t.start_date.is_empty() %} • {{ t.start_date }}{% endif %}</div>
+      <div class="tt-row tt-tabular" style="font-size:0.82rem;">
+        <span class="tt-badge">{{ t.day_count }} ngày</span>
+        <span class="tt-badge">{{ t.stop_count }} điểm</span>
+        <span class="tt-badge">{{ t.budget_formatted }}</span>
+      </div>
+      <div class="tt-row" style="margin-top:auto;padding-top:6px;">
+        <a class="tt-btn tt-btn-primary" style="flex:1;" href="/trips/{{ t.id }}">Mở lịch trình →</a>
+        <a class="tt-btn tt-btn-outline" href="/trips/{{ t.id }}/edit">Chỉnh sửa</a>
+      </div>
+    </article>
+    {% endfor %}
+  </div>
+{% endif %}
+{% endblock %}
+{% block scripts %}
+<script>
+  async function createTrip(e) {
+    e.preventDefault();
+    try {
+      var res = await ttApi('/api/trips', {
+        method: 'POST',
+        body: {
+          name: document.getElementById('trip-name').value,
+          departure: document.getElementById('trip-departure').value,
+          startDate: document.getElementById('trip-start').value,
+          visibility: document.getElementById('trip-visibility').value
+        }
+      });
+      var id = (res.trip && res.trip.id) || res.id;
+      ttToast('Đã tạo chuyến đi mới!');
+      window.location.href = id ? ('/trips/' + id) : '/trips';
+    } catch (err) {
+      ttToast(err.message, true);
+    }
+    return false;
+  }
+</script>
+{% endblock %}

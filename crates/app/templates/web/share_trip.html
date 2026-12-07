@@ -1,0 +1,150 @@
+{% extends "web/base.html" %}
+{% block title %}{{ trip.name }} — Lịch trình được chia sẻ{% endblock %}
+{% block content %}
+<section class="tt-trip-hero">
+  <div class="tt-trip-hero-top">
+    <div style="min-width:0;flex:1;">
+      <div class="tt-row" style="margin-bottom:8px;">
+        <span class="tt-badge tt-badge-primary">Liên kết chia sẻ</span>
+        <span class="tt-badge">{{ status_label }}</span>
+      </div>
+      <h1 class="tt-h1">{{ trip.name }}</h1>
+      <div class="tt-trip-meta-list tt-tabular">
+        <span>{{ day_count }} ngày • {{ total_stops }} điểm dừng</span>
+        {% if !trip.start_date.is_empty() %}<span>Khởi hành: {{ trip.start_date }}</span>{% endif %}
+        {% if !trip.departure.is_empty() %}<span>Xuất phát: {{ trip.departure }}</span>{% endif %}
+      </div>
+    </div>
+    <div class="tt-trip-actions">
+      <button type="button" class="tt-btn tt-btn-accent tt-btn-sm" onclick="forkShared('{{ share_token }}')">Sao chép về tài khoản</button>
+    </div>
+  </div>
+
+  <div class="tt-hero-metrics">
+    <div>
+      <div class="tt-metric-head"><span>Lộ trình</span><span class="tt-metric-val">{{ day_count }} ngày • {{ total_stops }} điểm</span></div>
+      <div class="tt-progress-track"><div class="tt-progress-fill" style="width:100%;"></div></div>
+    </div>
+    <div>
+      <div class="tt-metric-head"><span>Chi phí / Ngân sách</span><span class="tt-metric-val">{% if hide_costs %}Đang ẩn{% else %}{{ total_cost_formatted }} / {{ budget_formatted }}{% endif %}</span></div>
+      <div class="tt-progress-track"><div class="tt-progress-fill" style="width:{% if hide_costs %}0{% else %}75{% endif %}%;"></div></div>
+    </div>
+  </div>
+</section>
+
+{% if has_map %}
+<div class="tt-mobile-mode-bar" role="tablist" aria-label="Chế độ xem trên di động">
+  <button type="button" class="tt-mobile-mode-btn active" data-mobile-mode="list" onclick="ttSetTripMobileTab('list')">Lịch trình ({{ total_stops }})</button>
+  <button type="button" class="tt-mobile-mode-btn" data-mobile-mode="map" onclick="ttSetTripMobileTab('map')">Bản đồ</button>
+</div>
+{% endif %}
+
+{% if days.len() > 1 %}
+<div class="tt-day-tabs" role="tablist" aria-label="Lọc theo ngày">
+  <button type="button" class="tt-day-tab active" data-day-filter="all" onclick="ttFilterTripDay('all')">
+    Tất cả ({{ total_stops }})
+  </button>
+  {% for day in days %}
+  <button type="button" class="tt-day-tab" data-day-filter="{{ day.day_index }}" onclick="ttFilterTripDay('{{ day.day_index }}')">
+    <span class="tt-day-dot" style="background:{{ day.color }};"></span>
+    <span>{{ day.label }}</span>
+    <span style="font-size:0.76rem;opacity:0.8;">({{ day.stop_count }})</span>
+  </button>
+  {% endfor %}
+</div>
+{% endif %}
+
+<div class="tt-trip-split {% if has_map %}has-map{% endif %}" data-mobile-tab="list">
+  <div class="tt-trip-list-col tt-stack">
+    {% for day in days %}
+    <section class="tt-day-card tt-day-section" data-day-index="{{ day.day_index }}">
+      <div class="tt-day-header">
+        <div class="tt-day-title-wrap">
+          <span class="tt-day-label-pill" style="background:{{ day.color }};">{{ day.label }}</span>
+          {% if !day.title.is_empty() %}
+          <h2 class="tt-h2" style="margin:0;">{{ day.title }}</h2>
+          {% endif %}
+        </div>
+        <div class="tt-day-stats tt-tabular">
+          <span class="tt-badge">{{ day.stop_count }} điểm</span>
+          {% if !day.total_duration_text.is_empty() %}<span class="tt-badge">{{ day.total_duration_text }}</span>{% endif %}
+          {% if !hide_costs && day.total_cost > 0 %}<span class="tt-badge tt-badge-primary">{{ day.total_cost_formatted }}</span>{% endif %}
+        </div>
+      </div>
+
+      {% if day.stops.is_empty() %}
+        <p class="tt-muted" style="margin:0;">Chưa có điểm dừng trong ngày này.</p>
+      {% else %}
+        <div class="tt-stop-list">
+          {% for s in day.stops %}
+          <article class="tt-stop-card" data-stop-id="{{ s.id }}" onclick="ttOpenStopModal('{{ s.id }}')">
+            <div class="tt-stop-rail">
+              <span class="tt-stop-step" style="background:{{ day.color }};">{{ s.order }}</span>
+              {% if !s.start_time.is_empty() %}<span class="tt-stop-time">{{ s.start_time }}</span>{% endif %}
+              {% if !s.duration_text.is_empty() %}<span class="tt-stop-dur">{{ s.duration_text }}</span>{% endif %}
+            </div>
+
+            <div class="tt-stop-body">
+              <div class="tt-stop-head">
+                <div class="tt-stop-identity">
+                  {% if !s.thumb_url.is_empty() %}
+                  <img class="tt-stop-thumb" src="{{ s.thumb_url }}" alt="{{ s.name }}" loading="lazy">
+                  {% endif %}
+                  <div style="min-width:0;flex:1;">
+                    <h3 class="tt-stop-title tt-clamp-2">{{ s.name }}</h3>
+                    <div class="tt-stop-chips">
+                      {% if !s.category_label.is_empty() %}<span class="tt-badge tt-badge-primary">{{ s.category_label }}</span>{% endif %}
+                      {% if !s.place_area.is_empty() %}<span class="tt-badge">{{ s.place_area }}</span>{% endif %}
+                      {% if !s.photo_tips.is_empty() %}<span class="tt-badge">Góc chụp</span>{% endif %}
+                    </div>
+                  </div>
+                </div>
+                {% if !hide_costs %}
+                <span class="tt-stop-cost tt-tabular">{{ s.cost_formatted }}</span>
+                {% endif %}
+              </div>
+
+              {% if !s.note.is_empty() %}
+              <p class="tt-stop-note tt-clamp-2">{{ s.note }}</p>
+              {% endif %}
+
+              <div class="tt-stop-actions">
+                <button type="button" class="tt-btn tt-btn-primary tt-btn-sm" onclick="event.stopPropagation();ttOpenStopModal('{{ s.id }}')">Xem chi tiết</button>
+                {% if s.has_geo %}
+                <button type="button" class="tt-btn tt-btn-outline tt-btn-sm" onclick="event.stopPropagation();ttFocusMapStop('{{ s.id }}', true)">Bản đồ</button>
+                {% endif %}
+                <a class="tt-btn tt-btn-outline tt-btn-sm" href="{{ s.google_maps_url }}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()">Google Maps ↗</a>
+              </div>
+            </div>
+          </article>
+          {% endfor %}
+        </div>
+      {% endif %}
+    </section>
+    {% endfor %}
+  </div>
+
+  {% if has_map %}
+  <aside class="tt-trip-map-col">
+    <section class="tt-map-box" data-tt-trip-map>
+      <script type="application/json" class="tt-map-data">{{ map_json|safe }}</script>
+    </section>
+  </aside>
+  {% endif %}
+</div>
+<script type="application/json" id="tt-stops-data">{{ stops_json|safe }}</script>
+{% endblock %}
+{% block scripts %}
+<script>
+  async function forkShared(tok) {
+    try {
+      var res = await ttApi('/api/share/' + encodeURIComponent(tok) + '/fork', { method: 'POST' });
+      var id = (res.trip && res.trip.id) || res.id;
+      ttToast('Đã sao chép chuyến đi!');
+      window.location.href = id ? ('/trips/' + id) : '/trips';
+    } catch (err) {
+      ttToast(err.message, true);
+    }
+  }
+</script>
+{% endblock %}

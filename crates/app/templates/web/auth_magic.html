@@ -1,0 +1,39 @@
+{% extends "web/base.html" %}
+{% block title %}Đăng nhập bằng Magic Link — TripTracker{% endblock %}
+{% block content %}
+<section class="tt-card" style="max-width:460px;margin:20px auto;">
+  <h1 class="tt-h1">Đăng nhập không mật khẩu</h1>
+  <p class="tt-muted">Nhận liên kết đăng nhập một lần qua email của bạn.</p>
+  <form onsubmit="return reqMagic(event)">
+    <div class="tt-field">
+      <label class="tt-label" for="email">Email</label>
+      <input class="tt-input" id="email" type="email" required>
+    </div>
+    <button class="tt-btn tt-btn-primary" style="width:100%;" type="submit">Gửi Magic Link</button>
+  </form>
+  {% if !token.is_empty() %}
+  <div class="tt-alert tt-alert-success" style="margin-top:14px;">
+    Đang xác thực mã <code>{{ token }}</code>...
+    <button type="button" class="tt-btn tt-btn-primary tt-btn-sm" style="margin-top:8px;" onclick="verifyMagic('{{ token }}')">Xác nhận đăng nhập</button>
+  </div>
+  {% endif %}
+</section>
+{% endblock %}
+{% block scripts %}
+<script>
+  async function reqMagic(e) {
+    e.preventDefault();
+    try {
+      await ttApi('/api/auth/magic-link/request', { method: 'POST', body: { email: document.getElementById('email').value } });
+      ttToast('Đã gửi liên kết đăng nhập!');
+    } catch (err) { ttToast(err.message, true); }
+    return false;
+  }
+  async function verifyMagic(tok) {
+    try {
+      await ttApi('/api/auth/magic-link/verify', { method: 'POST', body: { token: tok } });
+      window.location.href = '/me';
+    } catch (err) { ttToast(err.message, true); }
+  }
+</script>
+{% endblock %}

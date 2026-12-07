@@ -1,0 +1,51 @@
+{% extends "web/base.html" %}
+{% block title %}Không gian cá nhân — TripTracker{% endblock %}
+{% block content %}
+{% if !is_authenticated %}
+  <section class="tt-card" style="max-width:540px;margin:24px auto;text-align:center;">
+    <h1 class="tt-h1">Không gian cá nhân</h1>
+    <p class="tt-muted">Đăng nhập để quản lý hồ sơ, chuyến đi, thông báo và thiết bị của bạn.</p>
+    <div class="tt-row" style="justify-content:center;">
+      <a class="tt-btn tt-btn-primary" href="/login?next=/me">Đăng nhập</a>
+      <a class="tt-btn tt-btn-outline" href="/register">Tạo tài khoản</a>
+    </div>
+  </section>
+{% else %}
+  <section class="tt-hero">
+    <div class="tt-between">
+      <div>
+        <h1 class="tt-h1">Xin chào, {{ user_display_name }}</h1>
+        <div class="tt-muted">{{ user_email }} • Vai trò: <span class="tt-badge">{{ user_role }}</span></div>
+      </div>
+      <div class="tt-row">
+        <a class="tt-btn tt-btn-outline tt-btn-sm" href="/profile">Chỉnh sửa hồ sơ</a>
+        <button type="button" class="tt-btn tt-btn-danger tt-btn-sm" onclick="logoutNow()">Đăng xuất</button>
+      </div>
+    </div>
+  </section>
+
+  <div class="tt-grid" style="margin-bottom:24px;">
+    <div class="tt-card"><div class="tt-muted">Chuyến đi</div><div class="tt-h1" style="margin:0;">{{ trip_count }}</div><a href="/trips">Xem chuyến đi →</a></div>
+    <div class="tt-card"><div class="tt-muted">Bài viết</div><div class="tt-h1" style="margin:0;">{{ post_count }}</div><a href="/blog/new">Viết bài mới →</a></div>
+    <div class="tt-card"><div class="tt-muted">Địa điểm đã thích</div><div class="tt-h1" style="margin:0;">{{ liked_count }}</div><a href="/library">Thư viện địa điểm →</a></div>
+    <div class="tt-card"><div class="tt-muted">Thông báo chưa đọc</div><div class="tt-h1" style="margin:0;">{{ unread_notifications }}</div><a href="/settings/notifications">Cài đặt thông báo →</a></div>
+  </div>
+
+  <div class="tt-grid">
+    <a class="tt-card" href="/settings/devices"><strong>Thiết bị &amp; Phiên đăng nhập</strong><span class="tt-muted">Quản lý các thiết bị đang hoạt động</span></a>
+    <a class="tt-card" href="/settings/notifications"><strong>Cài đặt thông báo</strong><span class="tt-muted">Nhắc lịch trình &amp; email</span></a>
+    <a class="tt-card" href="/settings/security"><strong>Bảo mật &amp; 2FA</strong><span class="tt-muted">Xác thực hai lớp &amp; xuất dữ liệu</span></a>
+    <a class="tt-card" href="/moderation"><strong>Kiểm duyệt &amp; Chặn</strong><span class="tt-muted">Báo cáo nội dung &amp; danh sách chặn</span></a>
+  </div>
+{% endif %}
+{% endblock %}
+{% block scripts %}
+<script>
+  async function logoutNow() {
+    try {
+      await ttApi('/api/auth/logout', { method: 'POST' });
+      window.location.href = '/';
+    } catch (err) { ttToast(err.message, true); }
+  }
+</script>
+{% endblock %}

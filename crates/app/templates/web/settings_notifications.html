@@ -1,0 +1,36 @@
+{% extends "web/base.html" %}
+{% block title %}Cài đặt thông báo — TripTracker{% endblock %}
+{% block content %}
+<div style="margin-bottom:12px;"><a href="/me">← Quay lại Không gian cá nhân</a></div>
+<h1 class="tt-h1">Thông báo &amp; Nhắc lịch</h1>
+{% if !is_authenticated %}
+  <div class="tt-card"><p class="tt-muted" style="margin:0;">Vui lòng <a href="/login?next=/settings/notifications">đăng nhập</a> để quản lý thông báo.</p></div>
+{% else %}
+  <div class="tt-between" style="margin-bottom:14px;">
+    <span class="tt-muted">{{ notifications.len() }} thông báo gần đây</span>
+    <button type="button" class="tt-btn tt-btn-outline tt-btn-sm" onclick="readAll()">Đánh dấu tất cả đã đọc</button>
+  </div>
+  <div class="tt-stack">
+    {% for n in notifications %}
+    <div class="tt-card">
+      <div class="tt-between"><strong>{{ n.title }}</strong><span class="tt-muted" style="font-size:0.8rem;">{{ n.created_at }}</span></div>
+      <p class="tt-muted" style="margin:0;">{{ n.body }}</p>
+    </div>
+    {% endfor %}
+    {% if notifications.is_empty() %}
+    <div class="tt-card"><p class="tt-muted" style="margin:0;">Chưa có thông báo nào.</p></div>
+    {% endif %}
+  </div>
+{% endif %}
+{% endblock %}
+{% block scripts %}
+<script>
+  async function readAll() {
+    try {
+      await ttApi('/api/notifications/read-all', { method: 'POST', body: {} });
+      ttToast('Đã đánh dấu tất cả là đã đọc');
+      window.location.reload();
+    } catch (e) { ttToast(e.message, true); }
+  }
+</script>
+{% endblock %}

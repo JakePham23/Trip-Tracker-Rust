@@ -1,0 +1,91 @@
+{% extends "admin/base.html" %}
+{% block title %}Tổng quan · Cổng Quản trị Trip-Tracker{% endblock %}
+{% block content %}
+<div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;">
+  <div>
+    <h1>Tổng quan vận hành</h1>
+    <p class="muted" style="margin:4px 0 0 0;">Bảng điều khiển tổng hợp hàng chờ kiểm duyệt, phản hồi SLA, người dùng và nhịp hoạt động 7 ngày.</p>
+  </div>
+  <div class="row-actions">
+    <a href="/analytics" class="btn btn-primary">Xem phân tích chi tiết</a>
+    <a href="/moderation" class="btn">Mở hàng chờ kiểm duyệt</a>
+  </div>
+</div>
+
+<section class="grid-kpi" aria-label="Chỉ số tổng quan">
+  <div class="card">
+    <div class="kpi-label">Chờ kiểm duyệt (bài + địa điểm)</div>
+    <div class="kpi-val">{{ pending_moderation }}</div>
+    <div class="muted">{{ pending_posts }} bài viết · {{ pending_places }} địa điểm</div>
+  </div>
+  <div class="card">
+    <div class="kpi-label">Báo cáo vi phạm đang mở</div>
+    <div class="kpi-val">{{ open_reports }}</div>
+    <div class="muted">Cần xử lý ưu tiên</div>
+  </div>
+  <div class="card">
+    <div class="kpi-label">Phản hồi chưa trả lời</div>
+    <div class="kpi-val">{{ unanswered_feedback }}</div>
+    <div class="muted">Quá hạn SLA: {{ sla_breached }}</div>
+  </div>
+  <div class="card">
+    <div class="kpi-label">Tổng người dùng</div>
+    <div class="kpi-val">{{ total_users }}</div>
+    <div style="margin-top:6px;">{{ activity_sparkline_svg|safe }}</div>
+  </div>
+</section>
+
+<section class="grid-2">
+  <div class="card">
+    <h2>Nhật ký kiểm toán gần nhất</h2>
+    {% if recent_audit.is_empty() %}
+      <p class="muted">Chưa có bản ghi kiểm toán.</p>
+    {% else %}
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Thời gian</th>
+              <th>Hành động</th>
+              <th>Đối tượng</th>
+              <th>Người thực hiện</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for item in recent_audit %}
+            <tr>
+              <td class="muted">{{ item.created_at }}</td>
+              <td><span class="badge">{{ item.action }}</span></td>
+              <td>{{ item.target_type }} / {{ item.target_id }}</td>
+              <td>{{ item.actor_id }}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% endif %}
+  </div>
+
+  <div class="card">
+    <h2>Lối tắt tác vụ quản trị</h2>
+    <div style="display:flex;flex-direction:column;gap:10px;">
+      <a href="/moderation?status=pending_review" class="btn" style="justify-content:space-between;">
+        <span>Duyệt nội dung UGC đang chờ</span>
+        <span class="badge badge-warn">{{ pending_moderation }}</span>
+      </a>
+      <a href="/feedback?status=new" class="btn" style="justify-content:space-between;">
+        <span>Phân loại &amp; trả lời phản hồi mới</span>
+        <span class="badge badge-warn">{{ unanswered_feedback }}</span>
+      </a>
+      <a href="/users" class="btn" style="justify-content:space-between;">
+        <span>Quản lý vai trò người dùng</span>
+        <span class="badge">{{ total_users }}</span>
+      </a>
+      <a href="/audit" class="btn" style="justify-content:space-between;">
+        <span>Tra cứu nhật ký kiểm toán</span>
+        <span class="badge">Audit</span>
+      </a>
+    </div>
+  </div>
+</section>
+{% endblock %}

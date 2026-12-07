@@ -1,0 +1,135 @@
+{% extends "web/base.html" %}
+{% block title %}Thư viện địa điểm — TripTracker{% endblock %}
+{% block content %}
+<div class="tt-between" style="margin-bottom:16px;">
+  <div>
+    <h1 class="tt-h1">Thư viện địa điểm</h1>
+    <p class="tt-muted" style="margin:0;">Hiển thị {{ places.len() }} / {{ matched_count }} địa điểm phù hợp (tổng {{ total_count }} địa điểm toàn quốc).</p>
+  </div>
+  <div class="tt-row">
+    <a class="tt-btn tt-btn-sm {% if selected_tab == "system" %}tt-btn-primary{% else %}tt-btn-outline{% endif %}" href="/library?tab=system">Hệ thống</a>
+    {% if is_authenticated %}
+    <a class="tt-btn tt-btn-sm {% if selected_tab == "mine" %}tt-btn-primary{% else %}tt-btn-outline{% endif %}" href="/library?tab=mine">Của tôi</a>
+    {% endif %}
+    <a class="tt-btn tt-btn-sm {% if selected_tab == "community" %}tt-btn-primary{% else %}tt-btn-outline{% endif %}" href="/library?tab=community">Cộng đồng</a>
+  </div>
+</div>
+
+<form method="get" action="/library" class="tt-card" style="margin-bottom:16px;">
+  <input type="hidden" name="tab" value="{{ selected_tab }}">
+  <input type="hidden" name="tag" value="{{ selected_tag }}">
+  <div class="tt-row">
+    <input class="tt-input" style="flex:1;min-width:190px;" type="search" name="q" value="{{ query }}" placeholder="Tìm theo tên, khu vực, mô tả hoặc mẹo hay...">
+    <select class="tt-select" style="width:auto;min-width:160px;" name="region">
+      <option value="">Tất cả vùng ({{ regions.len() }})</option>
+      {% for r in regions %}
+      <option value="{{ r.id }}" {% if r.id == selected_region %}selected{% endif %}>{{ r.name }}</option>
+      {% endfor %}
+    </select>
+    <select class="tt-select" style="width:auto;min-width:170px;" name="category">
+      <option value="">Tất cả loại hình</option>
+      <option value="check-in" {% if selected_category == "check-in" %}selected{% endif %}>Chụp hình &amp; Check-in</option>
+      <option value="an-uong" {% if selected_category == "an-uong" %}selected{% endif %}>Ăn uống &amp; Đặc sản</option>
+      <option value="cafe" {% if selected_category == "cafe" %}selected{% endif %}>Cà phê &amp; View biển</option>
+      <option value="luu-tru" {% if selected_category == "luu-tru" %}selected{% endif %}>Lưu trú</option>
+      <option value="hoat-dong" {% if selected_category == "hoat-dong" %}selected{% endif %}>Hoạt động &amp; Trải nghiệm</option>
+      <option value="binh-minh-hoang-hon" {% if selected_category == "binh-minh-hoang-hon" %}selected{% endif %}>Bình minh &amp; Hoàng hôn</option>
+      <option value="di-chuyen" {% if selected_category == "di-chuyen" %}selected{% endif %}>Di chuyển</option>
+    </select>
+    <label style="display:inline-flex;align-items:center;gap:6px;font-size:0.88rem;cursor:pointer;padding:0 6px;">
+      <input type="checkbox" name="hot" value="1" {% if hot_only %}checked{% endif %}>
+      <span>Nổi bật</span>
+    </label>
+    <button class="tt-btn tt-btn-primary" type="submit">Lọc</button>
+    {% if !query.is_empty() || !selected_region.is_empty() || !selected_category.is_empty() || !selected_tag.is_empty() || hot_only %}
+    <a class="tt-btn tt-btn-outline" href="/library?tab={{ selected_tab }}">Xóa lọc</a>
+    {% endif %}
+  </div>
+  {% if !tags.is_empty() %}
+  <div class="tt-row" style="margin-top:12px;">
+    {% for t in tags %}
+    <a class="tt-badge {% if t.slug == selected_tag %}tt-badge-primary{% endif %}" href="/library?tab={{ selected_tab }}&region={{ selected_region }}&category={{ selected_category }}&tag={% if t.slug == selected_tag %}{% else %}{{ t.slug }}{% endif %}{% if hot_only %}&hot=1{% endif %}">#{{ t.name }}</a>
+    {% endfor %}
+  </div>
+  {% endif %}
+</form>
+
+{% match region_info %}
+{% when Some with (ri) %}
+<section class="tt-card" style="margin-bottom:16px;border-left:4px solid var(--primary);">
+  <div class="tt-between">
+    <div>
+      <h2 class="tt-h2" style="margin:0 0 4px;">{{ ri.name }}</h2>
+      {% if !ri.merged_name.is_empty() %}<div class="tt-muted" style="font-size:0.86rem;">Địa giới mới: {{ ri.merged_name }}</div>{% endif %}
+    </div>
+    {% if !ri.aka.is_empty() %}<span class="tt-badge">{{ ri.aka }}</span>{% endif %}
+  </div>
+  {% if !ri.note.is_empty() %}<p style="margin:8px 0 0;font-size:0.92rem;">{{ ri.note }}</p>{% endif %}
+</section>
+{% when None %}{% endmatch %}
+
+{% if has_map %}
+<section class="tt-map-box" data-tt-trip-map style="margin-bottom:20px;">
+  <script type="application/json" class="tt-map-data">{{ map_json|safe }}</script>
+</section>
+{% endif %}
+
+<div class="tt-grid">
+  {% for p in places %}
+  <article class="tt-card">
+    <img class="tt-card-img" src="{{ p.thumb_url }}" alt="{{ p.name }}" loading="lazy">
+    <div class="tt-between">
+      <div class="tt-row">
+        <span class="tt-badge tt-badge-primary">{{ p.category_label }}</span>
+        {% if p.hot %}<span class="tt-badge tt-badge-accent">Hot</span>{% endif %}
+        {% if p.has_editorial %}<span class="tt-badge">Chi tiết</span>{% endif %}
+      </div>
+      <span class="tt-muted" style="font-size:0.8rem;">♥ {{ p.likes_count }}</span>
+    </div>
+    <h3 class="tt-h3"><a href="/library/{{ p.id }}">{{ p.name }}</a></h3>
+    <div class="tt-muted" style="font-size:0.84rem;">
+      {{ p.area }}{% if !p.region_name.is_empty() %} • {{ p.region_name }}{% endif %} • {{ p.duration_min }} phút
+    </div>
+    {% if !p.price_range.is_empty() || !p.best_time.is_empty() %}
+    <div class="tt-row" style="font-size:0.8rem;">
+      {% if !p.price_range.is_empty() %}<span class="tt-badge">Chi phí: {{ p.price_range }}</span>{% endif %}
+      {% if !p.best_time.is_empty() %}<span class="tt-badge">Giờ đẹp: {{ p.best_time }}</span>{% endif %}
+    </div>
+    {% endif %}
+    <p class="tt-muted" style="font-size:0.86rem;margin:0;">{{ p.description_short }}</p>
+    {% if !p.note_short.is_empty() %}
+    <div style="font-size:0.82rem;padding:6px 8px;border-radius:8px;background:var(--surface-muted);color:var(--text);">
+      <strong>Lưu ý:</strong> {{ p.note_short }}
+    </div>
+    {% endif %}
+    {% if !p.tags.is_empty() %}
+    <div class="tt-row">
+      {% for tg in p.tags %}
+      <a class="tt-badge" style="font-size:0.74rem;" href="/library?tab={{ selected_tab }}&tag={{ tg }}">#{{ tg }}</a>
+      {% endfor %}
+    </div>
+    {% endif %}
+    <div class="tt-between" style="margin-top:auto;padding-top:6px;">
+      <a class="tt-btn tt-btn-primary tt-btn-sm" href="/library/{{ p.id }}">Xem hồ sơ</a>
+      <button type="button" class="tt-btn tt-btn-outline tt-btn-sm" onclick="ttFocusMapStop('{{ p.id }}')">Trên bản đồ</button>
+    </div>
+  </article>
+  {% endfor %}
+</div>
+
+{% if total_pages > 1 %}
+<div class="tt-between" style="margin-top:24px;">
+  {% if has_prev %}
+  <a class="tt-btn tt-btn-outline" href="/library?tab={{ selected_tab }}&q={{ query }}&region={{ selected_region }}&category={{ selected_category }}&tag={{ selected_tag }}{% if hot_only %}&hot=1{% endif %}&page={{ prev_page }}">← Trang trước</a>
+  {% else %}
+  <span></span>
+  {% endif %}
+  <span class="tt-muted">Trang {{ page }} / {{ total_pages }}</span>
+  {% if has_next %}
+  <a class="tt-btn tt-btn-outline" href="/library?tab={{ selected_tab }}&q={{ query }}&region={{ selected_region }}&category={{ selected_category }}&tag={{ selected_tag }}{% if hot_only %}&hot=1{% endif %}&page={{ next_page }}">Trang sau →</a>
+  {% else %}
+  <span></span>
+  {% endif %}
+</div>
+{% endif %}
+{% endblock %}

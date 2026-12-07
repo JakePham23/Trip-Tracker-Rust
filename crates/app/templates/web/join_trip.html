@@ -1,0 +1,28 @@
+{% extends "web/base.html" %}
+{% block title %}Tham gia chuyến đi — TripTracker{% endblock %}
+{% block content %}
+<section class="tt-card" style="max-width:540px;margin:24px auto;text-align:center;">
+  <span class="tt-badge tt-badge-primary" style="margin:0 auto;">Lời mời đồng hành</span>
+  <h1 class="tt-h1">Tham gia chuyến đi</h1>
+  <p class="tt-muted">Mã lời mời: <code>{{ token }}</code></p>
+  <p>Nhấn xác nhận để tham gia chỉnh sửa và theo dõi lịch trình cùng nhóm.</p>
+  <div class="tt-row" style="justify-content:center;">
+    <button type="button" class="tt-btn tt-btn-primary" onclick="acceptInvite('{{ token }}')">Chấp nhận lời mời</button>
+    <a class="tt-btn tt-btn-outline" href="/trips">Về trang chuyến đi</a>
+  </div>
+</section>
+{% endblock %}
+{% block scripts %}
+<script>
+  async function acceptInvite(tok) {
+    try {
+      var res = await ttApi('/api/invites/' + encodeURIComponent(tok), { method: 'POST', body: {} });
+      var id = res.tripId || (res.trip && res.trip.id);
+      ttToast('Đã tham gia chuyến đi!');
+      window.location.href = id ? ('/trips/' + id) : '/trips';
+    } catch (err) {
+      ttToast(err.message, true);
+    }
+  }
+</script>
+{% endblock %}

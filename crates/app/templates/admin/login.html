@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="vi" data-theme="light" data-palette="ocean">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Xác thực cổng quản trị · Trip-Tracker</title>
+  <style>
+    :root {
+      --background: #f7fafc;
+      --foreground: #0f172a;
+      --card: #ffffff;
+      --muted: #e2e8f0;
+      --muted-foreground: #475569;
+      --border: #cbd5e1;
+      --primary: #0b6e99;
+      --primary-foreground: #f8fafc;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      padding: 20px;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--background);
+      color: var(--foreground);
+      line-height: 1.5;
+    }
+    .panel {
+      width: 100%;
+      max-width: 560px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 28px;
+    }
+    h1 { margin: 0; font-size: 22px; font-weight: 700; }
+    p { margin: 8px 0 0 0; font-size: 14px; color: var(--muted-foreground); }
+    .rows { margin-top: 20px; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); }
+    .row { display: flex; justify-content: space-between; padding: 10px 0; font-size: 14px; border-bottom: 1px solid var(--border); }
+    .row:last-child { border-bottom: none; }
+    .actions { margin-top: 22px; display: flex; flex-wrap: wrap; gap: 10px; }
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center;
+      min-height: 44px; padding: 0 16px; border-radius: 8px;
+      border: 1px solid var(--border); background: var(--card); color: var(--foreground);
+      font-size: 14px; font-weight: 600; text-decoration: none;
+    }
+    .btn-primary { background: var(--primary); color: var(--primary-foreground); border-color: var(--primary); }
+  </style>
+</head>
+<body>
+  <section class="panel">
+    <h1>Xác thực cổng quản trị</h1>
+    <p>
+      {% if is_cf_access %}
+        Môi trường production yêu cầu xác thực danh tính qua Cloudflare Access trước khi mở phiên quản trị.
+      {% else if is_session_handoff %}
+        Cổng Quản trị chỉ mở sau khi bạn đăng nhập bằng tài khoản Quản trị viên trên Trip-Tracker và chọn mục Cổng Quản trị.
+      {% else %}
+        Bạn đang chạy ở chế độ loopback cục bộ (127.0.0.1:3100). Mọi yêu cầu qua proxy ngoài đều bị từ chối.
+      {% endif %}
+    </p>
+
+    <div class="rows">
+      <div class="row">
+        <span style="color:var(--muted-foreground);">Phiên cô lập</span>
+        <strong>Trượt 15 phút · Tối đa 8 giờ</strong>
+      </div>
+      <div class="row">
+        <span style="color:var(--muted-foreground);">Chế độ xác thực</span>
+        <strong>{{ mode_label }}</strong>
+      </div>
+      <div class="row">
+        <span style="color:var(--muted-foreground);">Quyền tối thiểu</span>
+        <strong>Vai trò Quản trị viên</strong>
+      </div>
+    </div>
+
+    <div class="actions">
+      {% if is_session_handoff %}
+        <a href="{{ web_app_url }}/login?next=%2Fadmin-portal" class="btn btn-primary">Đăng nhập trên Trip-Tracker</a>
+      {% else %}
+        <a href="/moderation" class="btn btn-primary">Vào bảng kiểm duyệt</a>
+      {% endif %}
+      <a href="{{ web_app_url }}" class="btn">Quay về Trip-Tracker</a>
+    </div>
+  </section>
+</body>
+</html>

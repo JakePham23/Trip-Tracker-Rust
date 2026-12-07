@@ -1,0 +1,13 @@
+{% extends "web/base.html" %}
+{% block title %}Không tìm thấy trang — TripTracker{% endblock %}
+{% block content %}
+<section class="tt-card" style="max-width:540px;margin:32px auto;text-align:center;">
+  <span class="tt-badge tt-badge-accent" style="margin:0 auto;">404</span>
+  <h1 class="tt-h1">Không tìm thấy trang</h1>
+  <p class="tt-muted">Đường dẫn bạn truy cập không tồn tại hoặc đã được di chuyển.</p>
+  <div class="tt-row" style="justify-content:center;">
+    <a class="tt-btn tt-btn-primary" href="/">Về trang chủ</a>
+    <a class="tt-btn tt-btn-outline" href="/explore">Khám phá địa điểm</a>
+  </div>
+</section>
+{% endblock %}

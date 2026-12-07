@@ -1,0 +1,49 @@
+{% extends "web/base.html" %}
+{% block title %}Thiết bị &amp; Phiên đăng nhập — TripTracker{% endblock %}
+{% block content %}
+<div style="margin-bottom:12px;"><a href="/me">← Quay lại Không gian cá nhân</a></div>
+<div class="tt-between" style="margin-bottom:16px;">
+  <h1 class="tt-h1" style="margin:0;">Thiết bị &amp; Phiên đăng nhập</h1>
+  {% if is_authenticated %}
+  <button type="button" class="tt-btn tt-btn-outline tt-btn-sm" onclick="revokeOthers()">Đăng xuất các thiết bị khác</button>
+  {% endif %}
+</div>
+
+{% if !is_authenticated %}
+  <div class="tt-card"><p class="tt-muted" style="margin:0;">Vui lòng <a href="/login?next=/settings/devices">đăng nhập</a> để xem danh sách thiết bị.</p></div>
+{% else %}
+  <div class="tt-stack">
+    {% for s in sessions %}
+    <div class="tt-card">
+      <div class="tt-between">
+        <div>
+          <strong>{{ s.device_kind }}</strong> {% if s.is_current %}<span class="tt-badge tt-badge-primary">Hiện tại</span>{% endif %}
+          <div class="tt-muted" style="font-size:0.84rem;">IP: {{ s.ip_prefix }} • Hoạt động gần nhất: {{ s.last_used_at }}</div>
+        </div>
+        {% if !s.is_current %}
+        <button type="button" class="tt-btn tt-btn-danger tt-btn-sm" onclick="revokeSession('{{ s.id }}')">Thu hồi</button>
+        {% endif %}
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+{% endif %}
+{% endblock %}
+{% block scripts %}
+<script>
+  async function revokeOthers() {
+    try {
+      await ttApi('/api/auth/sessions/revoke-others', { method: 'POST', body: {} });
+      ttToast('Đã đăng xuất các thiết bị khác');
+      window.location.reload();
+    } catch (e) { ttToast(e.message, true); }
+  }
+  async function revokeSession(id) {
+    try {
+      await ttApi('/api/auth/sessions/' + encodeURIComponent(id), { method: 'DELETE' });
+      ttToast('Đã thu hồi phiên');
+      window.location.reload();
+    } catch (e) { ttToast(e.message, true); }
+  }
+</script>
+{% endblock %}

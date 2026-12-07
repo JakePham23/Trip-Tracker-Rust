@@ -1,0 +1,75 @@
+{% extends "web/base.html" %}
+{% block title %}{% if is_edit %}Chỉnh sửa bài viết{% else %}Viết bài mới{% endif %} — TripTracker{% endblock %}
+{% block content %}
+<section class="tt-card" style="max-width:780px;margin:0 auto;">
+  <h1 class="tt-h1">{% if is_edit %}Chỉnh sửa bài viết{% else %}Viết bài chia sẻ trải nghiệm{% endif %}</h1>
+  <form onsubmit="return savePost(event)">
+    <div class="tt-field">
+      <label class="tt-label" for="title">Tiêu đề bài viết</label>
+      <input class="tt-input" id="title" value="{{ title }}" required placeholder="VD: Kinh nghiệm đi Đà Lạt 3N2Đ tiết kiệm">
+    </div>
+    <div class="tt-grid-2">
+      <div class="tt-field">
+        <label class="tt-label" for="postKind">Loại bài viết</label>
+        <select class="tt-select" id="postKind">
+          <option value="story" {% if post_kind == "story" %}selected{% endif %}>Ký sự / Trải nghiệm</option>
+          <option value="guide" {% if post_kind == "guide" %}selected{% endif %}>Cẩm nang</option>
+          <option value="review" {% if post_kind == "review" %}selected{% endif %}>Đánh giá</option>
+        </select>
+      </div>
+      <div class="tt-field">
+        <label class="tt-label" for="status">Trạng thái</label>
+        <select class="tt-select" id="status">
+          <option value="published" {% if status == "published" %}selected{% endif %}>Xuất bản công khai</option>
+          <option value="draft" {% if status == "draft" %}selected{% endif %}>Lưu nháp</option>
+        </select>
+      </div>
+    </div>
+    <div class="tt-field" data-tt-editor>
+      <label class="tt-label" for="body">Nội dung bài viết (Markdown / Rich Text)</label>
+      <div class="tt-editor-toolbar">
+        <button type="button" class="tt-btn tt-btn-outline tt-btn-sm" data-md="**{text}**">Đậm</button>
+        <button type="button" class="tt-btn tt-btn-outline tt-btn-sm" data-md="*{text}*">Nghiêng</button>
+        <button type="button" class="tt-btn tt-btn-outline tt-btn-sm" data-md="&#10;## {text}&#10;">Tiêu đề</button>
+        <button type="button" class="tt-btn tt-btn-outline tt-btn-sm" data-md="&#10;- {text}">Danh sách</button>
+        <button type="button" class="tt-btn tt-btn-outline tt-btn-sm" data-md="&#10;&gt; {text}">Trích dẫn</button>
+      </div>
+      <textarea class="tt-textarea" id="body" style="min-height:240px;" required>{{ body }}</textarea>
+    </div>
+    <div class="tt-row">
+      <button class="tt-btn tt-btn-primary" type="submit">{% if is_edit %}Cập nhật bài viết{% else %}Đăng bài viết{% endif %}</button>
+      <a class="tt-btn tt-btn-outline" href="/explore">Hủy</a>
+    </div>
+  </form>
+</section>
+{% endblock %}
+{% block scripts %}
+<script>
+  async function savePost(e) {
+    e.preventDefault();
+    var isEdit = {% if is_edit %}true{% else %}false{% endif %};
+    var url = isEdit ? '/api/posts/{{ slug }}' : '/api/posts';
+    var method = isEdit ? 'PATCH' : 'POST';
+    var text = document.getElementById('body').value;
+    try {
+      var res = await ttApi(url, {
+        method: method,
+        body: {
+          title: document.getElementById('title').value,
+          postKind: document.getElementById('postKind').value,
+          status: document.getElementById('status').value,
+          visibility: 'public',
+          plainText: text,
+          contentJson: { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: text }] }] }
+        }
+      });
+      var outSlug = (res.post && res.post.slug) || res.slug || '{{ slug }}';
+      ttToast('Đã lưu bài viết!');
+      window.location.href = outSlug ? ('/b/' + outSlug) : '/explore';
+    } catch (err) {
+      ttToast(err.message, true);
+    }
+    return false;
+  }
+</script>
+{% endblock %}

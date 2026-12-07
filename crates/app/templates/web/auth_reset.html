@@ -1,0 +1,34 @@
+{% extends "web/base.html" %}
+{% block title %}Đặt lại mật khẩu — TripTracker{% endblock %}
+{% block content %}
+<section class="tt-card" style="max-width:460px;margin:20px auto;">
+  <h1 class="tt-h1">Đặt lại mật khẩu</h1>
+  <form onsubmit="return doReset(event)">
+    <div class="tt-field">
+      <label class="tt-label" for="token">Mã xác thực (Token)</label>
+      <input class="tt-input" id="token" value="{{ token }}" required>
+    </div>
+    <div class="tt-field">
+      <label class="tt-label" for="password">Mật khẩu mới</label>
+      <input class="tt-input" id="password" type="password" minlength="8" required>
+    </div>
+    <button class="tt-btn tt-btn-primary" style="width:100%;" type="submit">Cập nhật mật khẩu</button>
+  </form>
+</section>
+{% endblock %}
+{% block scripts %}
+<script>
+  async function doReset(e) {
+    e.preventDefault();
+    try {
+      await ttApi('/api/auth/reset-password', {
+        method: 'POST',
+        body: { token: document.getElementById('token').value, password: document.getElementById('password').value }
+      });
+      ttToast('Đặt lại mật khẩu thành công!');
+      window.location.href = '/login';
+    } catch (err) { ttToast(err.message, true); }
+    return false;
+  }
+</script>
+{% endblock %}

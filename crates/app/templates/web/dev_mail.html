@@ -1,0 +1,27 @@
+{% extends "web/base.html" %}
+{% block title %}Hộp thư Outbox (Dev) — TripTracker{% endblock %}
+{% block content %}
+<div class="tt-between" style="margin-bottom:16px;">
+  <div>
+    <h1 class="tt-h1">Hộp thư Outbox (Local Dev)</h1>
+    <p class="tt-muted" style="margin:0;">Danh sách email nội bộ được ghi ra thư mục local outbox.</p>
+  </div>
+  <button type="button" class="tt-btn tt-btn-outline tt-btn-sm" onclick="window.location.reload()">Làm mới</button>
+</div>
+{% if emails.is_empty() %}
+  <div class="tt-card"><p class="tt-muted" style="margin:0;">Chưa có email nào trong hộp thư outbox.</p></div>
+{% else %}
+  <div class="tt-stack">
+    {% for mail in emails %}
+    <article class="tt-card">
+      <div class="tt-between">
+        <strong>{{ mail.subject }}</strong>
+        <span class="tt-badge">{{ mail.created_at }}</span>
+      </div>
+      <div class="tt-muted" style="font-size:0.84rem;">Tới: {{ mail.to }}</div>
+      <pre style="margin:0;white-space:pre-wrap;font-size:0.84rem;background:var(--surface-muted);padding:10px;border-radius:8px;">{{ mail.preview }}</pre>
+    </article>
+    {% endfor %}
+  </div>
+{% endif %}
+{% endblock %}

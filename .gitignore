@@ -1,0 +1,11 @@
+/target/
+**/target/
+.env
+.env.*
+!.env.example
+/data/
+.run-pids
+.run-*.log
+.DS_Store
+*.swp
+*.tmp

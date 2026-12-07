@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="vi" data-theme="light" data-palette="ocean">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Thiết lập phiên quản trị · Trip-Tracker</title>
+  <style>
+    :root {
+      --background: #f7fafc;
+      --foreground: #0f172a;
+      --card: #ffffff;
+      --muted-foreground: #475569;
+      --border: #cbd5e1;
+      --primary: #0b6e99;
+      --primary-foreground: #f8fafc;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      padding: 20px;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--background);
+      color: var(--foreground);
+      line-height: 1.5;
+    }
+    .panel {
+      width: 100%;
+      max-width: 520px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 28px;
+    }
+    h1 { margin: 0; font-size: 21px; font-weight: 700; }
+    p { margin: 8px 0 0 0; font-size: 14px; color: var(--muted-foreground); }
+    .actions { margin-top: 22px; display: flex; flex-wrap: wrap; gap: 10px; }
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center;
+      min-height: 44px; padding: 0 16px; border-radius: 8px;
+      border: 1px solid var(--border); background: var(--card); color: var(--foreground);
+      font-size: 14px; font-weight: 600; text-decoration: none;
+    }
+    .btn-primary { background: var(--primary); color: var(--primary-foreground); border-color: var(--primary); }
+  </style>
+</head>
+<body>
+  <section class="panel">
+    <h1 id="handoff-title">{% if has_token %}Đang thiết lập phiên làm việc an toàn...{% else %}Không thể mở Cổng Quản trị{% endif %}</h1>
+    <p id="handoff-msg">{% if has_token %}Hệ thống đang kiểm tra mã chuyển tiếp một lần và cấp phiên độc lập cho tài khoản quản trị.{% else %}Thiếu mã chuyển tiếp quản trị. Vui lòng mở lại từ Trip-Tracker.{% endif %}</p>
+    <div id="handoff-actions" class="actions" data-token="{{ token }}" style="{% if has_token %}display:none;{% endif %}">
+      <a href="{{ web_app_url }}/admin-portal" class="btn btn-primary">Mở lại từ Trip-Tracker</a>
+      <a href="/login" class="btn">Xem trạng thái cổng</a>
+    </div>
+  </section>
+
+  {% if has_token %}
+  <script>
+    (async function () {
+      var token = document.getElementById('handoff-actions').dataset.token || '';
+      try {
+        var res = await fetch('/api/auth/handoff', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'same-origin',
+          body: JSON.stringify({ token: token })
+        });
+        var data = await res.json().catch(function () { return null; });
+        if (!res.ok || !data || !data.ok) {
+          document.getElementById('handoff-title').textContent = 'Không thể mở Cổng Quản trị';
+          document.getElementById('handoff-msg').textContent =
+            (data && data.error && data.error.message) || 'Không thể xác thực phiên Quản trị viên. Vui lòng thử lại.';
+          document.getElementById('handoff-actions').style.display = 'flex';
+          return;
+        }
+        window.location.replace('/');
+      } catch (e) {
+        document.getElementById('handoff-title').textContent = 'Không thể mở Cổng Quản trị';
+        document.getElementById('handoff-msg').textContent = 'Không thể kết nối máy chủ quản trị để thiết lập phiên.';
+        document.getElementById('handoff-actions').style.display = 'flex';
+      }
+    })();
+  </script>
+  {% endif %}
+</body>
+</html>

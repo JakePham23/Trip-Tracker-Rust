@@ -1,0 +1,338 @@
+<!DOCTYPE html>
+<html lang="vi" data-theme="light" data-palette="ocean">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>{% block title %}Cổng Quản trị · Trip-Tracker{% endblock %}</title>
+  <style>
+    :root,
+    :root[data-theme="light"][data-palette="ocean"] {
+      --background: #f7fafc;
+      --foreground: #0f172a;
+      --card: #ffffff;
+      --card-foreground: #0f172a;
+      --muted: #e2e8f0;
+      --muted-foreground: #475569;
+      --border: #cbd5e1;
+      --primary: #0b6e99;
+      --primary-foreground: #f8fafc;
+      --success: #1c5730;
+      --success-bg: rgba(28, 87, 48, 0.12);
+      --warning: #824e00;
+      --warning-bg: rgba(248, 216, 103, 0.28);
+      --destructive: #b52b1d;
+      --destructive-bg: rgba(232, 55, 41, 0.12);
+      --c-amber: #824e00;
+      --c-coral: #b52b1d;
+      --c-pink: #9e1956;
+      --c-lilac: #6338ad;
+      --c-sky: #0b6e99;
+      --c-teal: #0e665c;
+      --c-sage: #1c5730;
+      --c-lime: #486300;
+      --fill-amber: #f8d867;
+      --fill-coral: #e83729;
+      --fill-pink: #ffabc8;
+      --fill-lilac: #cb9cf8;
+      --fill-sky: #5d9dc5;
+      --fill-teal: #58b8a8;
+      --fill-sage: #26512f;
+      --fill-lime: #b0be77;
+    }
+
+    :root[data-theme="dark"][data-palette="ocean"] {
+      --background: #0b1320;
+      --foreground: #f1f5f9;
+      --card: #111c2e;
+      --card-foreground: #f1f5f9;
+      --muted: #1e293b;
+      --muted-foreground: #94a3b8;
+      --border: #1e293b;
+      --primary: #38bdf8;
+      --primary-foreground: #082f49;
+      --success: #8ee0aa;
+      --success-bg: rgba(105, 180, 136, 0.16);
+      --warning: #fcd34d;
+      --warning-bg: rgba(252, 211, 77, 0.16);
+      --destructive: #fca5a5;
+      --destructive-bg: rgba(248, 113, 113, 0.16);
+      --c-sky: #38bdf8;
+      --c-sage: #8ee0aa;
+      --c-amber: #fcd34d;
+      --c-pink: #f472b6;
+      --c-teal: #5eead4;
+      --c-lilac: #c4b5fd;
+      --c-coral: #fca5a5;
+      --c-lime: #bef264;
+    }
+
+    :root[data-theme="light"][data-palette="salon"] {
+      --background: #faf3f2;
+      --foreground: #201e1f;
+      --card: #fffbfa;
+      --card-foreground: #201e1f;
+      --muted: #f0e3e2;
+      --muted-foreground: #5c4d50;
+      --border: #dec9c9;
+      --primary: #1c5730;
+      --primary-foreground: #faf3f2;
+      --success: #1c5730;
+      --success-bg: rgba(38, 81, 47, 0.11);
+      --warning: #824e00;
+      --warning-bg: rgba(248, 216, 103, 0.24);
+      --destructive: #b52b1d;
+      --destructive-bg: rgba(232, 55, 41, 0.1);
+    }
+
+    :root[data-theme="dark"][data-palette="salon"] {
+      --background: #132419;
+      --foreground: #f4efe8;
+      --card: #193022;
+      --card-foreground: #f4efe8;
+      --muted: #1b3324;
+      --muted-foreground: #b5ccb9;
+      --border: #2d5239;
+      --primary: #ffabc8;
+      --primary-foreground: #132419;
+      --success: #8ee0aa;
+      --success-bg: rgba(105, 180, 136, 0.16);
+      --warning: #fcd34d;
+      --warning-bg: rgba(252, 211, 77, 0.16);
+      --destructive: #fca5a5;
+      --destructive-bg: rgba(248, 113, 113, 0.16);
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background-color: var(--background);
+      color: var(--foreground);
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+    }
+    a { color: inherit; text-decoration: none; }
+    .shell { display: flex; min-height: 100vh; }
+    .sidebar {
+      width: 248px;
+      flex-shrink: 0;
+      background: var(--card);
+      border-right: 1px solid var(--border);
+      padding: 20px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+    .brand {
+      padding: 6px 10px;
+      font-weight: 700;
+      font-size: 16px;
+      letter-spacing: -0.01em;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .brand-sub { font-size: 12px; color: var(--muted-foreground); font-weight: 500; display: block; margin-top: 2px; }
+    .nav { display: flex; flex-direction: column; gap: 4px; }
+    .nav-link {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      min-height: 44px;
+      padding: 0 12px;
+      border-radius: 8px;
+      font-size: 14px;
+      font-weight: 500;
+      color: var(--muted-foreground);
+      transition: background-color 150ms ease, color 150ms ease;
+    }
+    .nav-link:hover { background: var(--muted); color: var(--foreground); }
+    .nav-link.active {
+      background: var(--primary);
+      color: var(--primary-foreground);
+      font-weight: 600;
+    }
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      background: var(--muted);
+      color: var(--foreground);
+      font-variant-numeric: tabular-nums;
+    }
+    .badge-ok { background: var(--success-bg); color: var(--success); }
+    .badge-warn { background: var(--warning-bg); color: var(--warning); }
+    .badge-err { background: var(--destructive-bg); color: var(--destructive); }
+    .main-wrap { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+    .topbar {
+      background: var(--card);
+      border-bottom: 1px solid var(--border);
+      padding: 10px 20px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .topbar-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 13px; color: var(--muted-foreground); }
+    .topbar-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    .content { padding: 20px; max-width: 1280px; width: 100%; margin: 0 auto; display: flex; flex-direction: column; gap: 20px; }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 16px 18px;
+    }
+    .grid-kpi { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 14px; }
+    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); gap: 16px; }
+    .kpi-label { font-size: 13px; color: var(--muted-foreground); font-weight: 500; }
+    .kpi-val { font-size: 26px; font-weight: 700; margin-top: 4px; font-variant-numeric: tabular-nums; }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      min-height: 44px;
+      padding: 0 14px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--foreground);
+      font-size: 13.5px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: opacity 150ms ease, background-color 150ms ease;
+    }
+    .btn:hover { background: var(--muted); }
+    .btn-primary { background: var(--primary); color: var(--primary-foreground); border-color: var(--primary); }
+    .btn-primary:hover { opacity: 0.92; background: var(--primary); }
+    .btn-sm { min-height: 36px; padding: 0 10px; font-size: 12.5px; }
+    .input, .select, .textarea {
+      min-height: 40px;
+      padding: 6px 10px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--background);
+      color: var(--foreground);
+      font-size: 13.5px;
+      font-family: inherit;
+    }
+    .textarea { min-height: 76px; width: 100%; resize: vertical; }
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+    th, td { padding: 10px 12px; text-align: left; border-bottom: 1px solid var(--border); vertical-align: top; }
+    th { font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted-foreground); font-weight: 600; }
+    .mobile-nav { display: none; }
+    h1 { margin: 0; font-size: 22px; font-weight: 700; }
+    h2 { margin: 0 0 12px 0; font-size: 16px; font-weight: 700; }
+    .muted { color: var(--muted-foreground); font-size: 13.5px; }
+    .row-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+    .filter-bar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+
+    @media (max-width: 900px) {
+      .sidebar { display: none; }
+      .mobile-nav {
+        display: flex;
+        overflow-x: auto;
+        gap: 6px;
+        padding: 8px 12px;
+        background: var(--card);
+        border-bottom: 1px solid var(--border);
+      }
+      .mobile-nav .nav-link { white-space: nowrap; min-height: 44px; }
+      .content { padding: 14px; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { transition: none !important; animation: none !important; }
+    }
+  </style>
+  <script>
+    (function(){
+      var m = document.cookie.match(/(?:^|; )tt_admin_theme=([^;]+)/);
+      var p = document.cookie.match(/(?:^|; )tt_admin_palette=([^;]+)/);
+      var t = m ? decodeURIComponent(m[1]) : 'light';
+      var pal = p ? decodeURIComponent(p[1]) : 'ocean';
+      document.documentElement.setAttribute('data-theme', t === 'dark' ? 'dark' : 'light');
+      document.documentElement.setAttribute('data-palette', pal === 'salon' ? 'salon' : 'ocean');
+    })();
+  </script>
+</head>
+<body>
+  <div class="shell">
+    <aside class="sidebar" aria-label="Điều hướng quản trị">
+      <div class="brand">
+        <div>
+          Trip-Tracker
+          <span class="brand-sub">Cổng Quản trị SSR</span>
+        </div>
+      </div>
+      <nav class="nav">
+        <a href="/" class="nav-link {% if active_nav == "overview" %}active{% endif %}">Tổng quan</a>
+        <a href="/moderation" class="nav-link {% if active_nav == "moderation" %}active{% endif %}">
+          <span>Kiểm duyệt</span>
+          {% if pending_moderation > 0 %}<span class="badge badge-warn">{{ pending_moderation }}</span>{% endif %}
+        </a>
+        <a href="/feedback" class="nav-link {% if active_nav == "feedback" %}active{% endif %}">
+          <span>Phản hồi</span>
+          {% if unanswered_feedback > 0 %}<span class="badge badge-warn">{{ unanswered_feedback }}</span>{% endif %}
+        </a>
+        <a href="/users" class="nav-link {% if active_nav == "users" %}active{% endif %}">Người dùng</a>
+        <a href="/audit" class="nav-link {% if active_nav == "audit" %}active{% endif %}">Kiểm toán</a>
+        <a href="/analytics" class="nav-link {% if active_nav == "analytics" %}active{% endif %}">Phân tích</a>
+      </nav>
+    </aside>
+
+    <div class="main-wrap">
+      <header class="topbar">
+        <div class="topbar-meta">
+          <span class="badge badge-ok">{{ deployment_mode }}</span>
+          <span>PostgreSQL trực tiếp</span>
+          <span>·</span>
+          <span>{{ actor_email }}</span>
+        </div>
+        <div class="topbar-actions">
+          <button type="button" class="btn btn-sm" onclick="ttToggleTheme()">Đổi sáng/tối</button>
+          <button type="button" class="btn btn-sm" onclick="ttTogglePalette()">Đổi bảng màu</button>
+          <a href="{{ web_app_url }}" class="btn btn-sm">Mở Trip-Tracker</a>
+          <button type="button" class="btn btn-sm" onclick="ttLogout()">Đăng xuất</button>
+        </div>
+      </header>
+
+      <nav class="mobile-nav" aria-label="Điều hướng di động">
+        <a href="/" class="nav-link {% if active_nav == "overview" %}active{% endif %}">Tổng quan</a>
+        <a href="/moderation" class="nav-link {% if active_nav == "moderation" %}active{% endif %}">Kiểm duyệt ({{ pending_moderation }})</a>
+        <a href="/feedback" class="nav-link {% if active_nav == "feedback" %}active{% endif %}">Phản hồi ({{ unanswered_feedback }})</a>
+        <a href="/users" class="nav-link {% if active_nav == "users" %}active{% endif %}">Người dùng</a>
+        <a href="/audit" class="nav-link {% if active_nav == "audit" %}active{% endif %}">Kiểm toán</a>
+        <a href="/analytics" class="nav-link {% if active_nav == "analytics" %}active{% endif %}">Phân tích</a>
+      </nav>
+
+      <main class="content">
+        {% block content %}{% endblock %}
+      </main>
+    </div>
+  </div>
+
+  <script>
+    function ttToggleTheme() {
+      var cur = document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
+      var next = cur === 'dark' ? 'light' : 'dark';
+      document.documentElement.setAttribute('data-theme', next);
+      document.cookie = 'tt_admin_theme=' + next + '; path=/; max-age=31536000; samesite=lax';
+    }
+    function ttTogglePalette() {
+      var cur = document.documentElement.getAttribute('data-palette') === 'salon' ? 'salon' : 'ocean';
+      var next = cur === 'salon' ? 'ocean' : 'salon';
+      document.documentElement.setAttribute('data-palette', next);
+      document.cookie = 'tt_admin_palette=' + next + '; path=/; max-age=31536000; samesite=lax';
+    }
+    async function ttLogout() {
+      await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' });
+      window.location.href = '/login';
+    }
+  </script>
+</body>
+</html>

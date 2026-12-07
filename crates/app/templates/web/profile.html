@@ -1,0 +1,46 @@
+{% extends "web/base.html" %}
+{% block title %}Hồ sơ cá nhân — TripTracker{% endblock %}
+{% block content %}
+<div style="margin-bottom:12px;"><a href="/me">← Quay lại Không gian cá nhân</a></div>
+<section class="tt-card" style="max-width:640px;margin:0 auto;">
+  <h1 class="tt-h1">Hồ sơ cá nhân</h1>
+  {% if !is_authenticated %}
+    <p class="tt-muted">Vui lòng <a href="/login?next=/profile">đăng nhập</a> để cập nhật hồ sơ.</p>
+  {% else %}
+  <form onsubmit="return saveProfile(event)">
+    <div class="tt-field">
+      <label class="tt-label" for="displayName">Tên hiển thị</label>
+      <input class="tt-input" id="displayName" value="{{ display_name }}" required>
+    </div>
+    <div class="tt-field">
+      <label class="tt-label" for="username">Tên người dùng (username)</label>
+      <input class="tt-input" id="username" value="{{ username }}">
+    </div>
+    <div class="tt-field">
+      <label class="tt-label" for="bio">Giới thiệu bản thân</label>
+      <textarea class="tt-textarea" id="bio">{{ bio }}</textarea>
+    </div>
+    <button class="tt-btn tt-btn-primary" type="submit">Lưu hồ sơ</button>
+  </form>
+  {% endif %}
+</section>
+{% endblock %}
+{% block scripts %}
+<script>
+  async function saveProfile(e) {
+    e.preventDefault();
+    try {
+      await ttApi('/api/account/profile', {
+        method: 'PATCH',
+        body: {
+          displayName: document.getElementById('displayName').value,
+          username: document.getElementById('username').value,
+          bio: document.getElementById('bio').value
+        }
+      });
+      ttToast('Đã cập nhật hồ sơ!');
+    } catch (err) { ttToast(err.message, true); }
+    return false;
+  }
+</script>
+{% endblock %}

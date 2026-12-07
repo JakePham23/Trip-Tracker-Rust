@@ -1,0 +1,28 @@
+[package]
+name = "tt-auth"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.93"
+publish = false
+description = "Pure Rust authentication & cryptography library for Trip-Tracker (Argon2id, HKDF, AES-256-GCM, TOTP, Admin Handoff)"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order", "float_roundtrip", "unbounded_depth"] }
+argon2 = "0.5"
+aes-gcm = "0.10.3"
+hkdf = "0.12"
+hmac = "0.12"
+sha1 = "0.10"
+sha2 = "0.10"
+subtle = "2.6"
+totp-rs = "5"
+base64 = "0.22"
+hex = "0.4"
+data-encoding = "2"
+rand = "0.8"
+getrandom = "0.2"
+reqwest = { version = "0.12.4", default-features = false, features = ["json", "rustls-tls"] }
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }

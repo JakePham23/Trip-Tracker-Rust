@@ -1,0 +1,79 @@
+{% extends "web/base.html" %}
+{% block title %}Đăng ký — TripTracker{% endblock %}
+{% block content %}
+<section class="tt-card" style="max-width:460px;margin:20px auto;">
+  <h1 class="tt-h1">Tạo tài khoản mới</h1>
+  <p class="tt-muted">Lưu trữ và đồng bộ lịch trình trên mọi thiết bị.</p>
+  <div id="register-error" style="display:none;margin-bottom:12px;padding:10px 12px;border-radius:10px;border:1px solid var(--danger);background:var(--surface-muted);color:var(--danger);font-size:0.9rem;"></div>
+  <div id="register-info" style="display:none;margin-bottom:12px;padding:10px 12px;border-radius:10px;border:1px solid var(--success);background:var(--surface-muted);color:var(--text);font-size:0.9rem;"></div>
+  <form onsubmit="return doRegister(event)">
+    <div class="tt-field">
+      <label class="tt-label" for="displayName">Tên hiển thị</label>
+      <input class="tt-input" id="displayName" required minlength="2" maxlength="60">
+    </div>
+    <div class="tt-field">
+      <label class="tt-label" for="email">Email</label>
+      <input class="tt-input" id="email" type="email" required autocomplete="email">
+    </div>
+    <div class="tt-field">
+      <label class="tt-label" for="password">Mật khẩu (tối thiểu 8 ký tự)</label>
+      <input class="tt-input" id="password" type="password" minlength="8" required autocomplete="new-password">
+    </div>
+    <label style="display:flex;align-items:flex-start;gap:8px;margin-bottom:14px;font-size:0.88rem;cursor:pointer;">
+      <input id="acceptedTerms" type="checkbox" checked required style="margin-top:3px;width:16px;height:16px;">
+      <span>Tôi đồng ý với <a href="/terms" target="_blank">Điều khoản sử dụng</a> của TripTracker.</span>
+    </label>
+    <button id="register-btn" class="tt-btn tt-btn-primary" style="width:100%;" type="submit">Đăng ký</button>
+  </form>
+  <div style="margin-top:12px;font-size:0.88rem;">
+    Đã có tài khoản? <a href="/login">Đăng nhập</a>
+  </div>
+</section>
+{% endblock %}
+{% block scripts %}
+<script>
+  async function doRegister(e) {
+    e.preventDefault();
+    var errBox = document.getElementById('register-error');
+    var infoBox = document.getElementById('register-info');
+    var btn = document.getElementById('register-btn');
+    errBox.style.display = 'none';
+    infoBox.style.display = 'none';
+    btn.disabled = true;
+    var emailVal = document.getElementById('email').value.trim();
+    var passwordVal = document.getElementById('password').value;
+    try {
+      var res = await ttApi('/api/auth/register', {
+        method: 'POST',
+        body: {
+          displayName: document.getElementById('displayName').value.trim(),
+          email: emailVal,
+          password: passwordVal,
+          acceptedTerms: document.getElementById('acceptedTerms').checked
+        }
+      });
+      try {
+        var loginRes = await ttApi('/api/auth/login', {
+          method: 'POST',
+          body: { identifier: emailVal, password: passwordVal }
+        });
+        if (!loginRes.requiresMfa) {
+          ttToast('Đăng ký và đăng nhập thành công!');
+          window.location.href = '/me';
+          return false;
+        }
+      } catch (_) {}
+      infoBox.innerHTML = (res.message || 'Đăng ký thành công!') + ' <a href="/login" style="font-weight:600;">Đăng nhập ngay →</a>';
+      infoBox.style.display = 'block';
+      ttToast('Đăng ký thành công!');
+    } catch (err) {
+      errBox.textContent = err.message;
+      errBox.style.display = 'block';
+      ttToast(err.message, true);
+    } finally {
+      btn.disabled = false;
+    }
+    return false;
+  }
+</script>
+{% endblock %}

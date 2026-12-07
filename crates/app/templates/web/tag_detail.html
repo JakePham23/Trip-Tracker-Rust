@@ -1,0 +1,17 @@
+{% extends "web/base.html" %}
+{% block title %}#{{ tag_name }} — TripTracker{% endblock %}
+{% block content %}
+<div style="margin-bottom:12px;"><a href="/explore">← Quay lại Khám phá</a></div>
+<h1 class="tt-h1">Chủ đề #{{ tag_name }}</h1>
+<p class="tt-muted" style="margin-bottom:20px;">Tổng hợp {{ posts.len() }} bài viết gắn thẻ #{{ tag_slug }}.</p>
+<div class="tt-grid">
+  {% for post in posts %}
+  <article class="tt-card">
+    <span class="tt-badge">{{ post.post_kind }}</span>
+    <h2 class="tt-h3"><a href="/b/{{ post.slug }}">{{ post.title }}</a></h2>
+    <p class="tt-muted" style="font-size:0.86rem;margin:0;">{{ post.excerpt }}</p>
+    <div class="tt-muted" style="font-size:0.82rem;">{{ post.author_name }}</div>
+  </article>
+  {% endfor %}
+</div>
+{% endblock %}

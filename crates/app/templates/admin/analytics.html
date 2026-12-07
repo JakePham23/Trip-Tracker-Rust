@@ -1,0 +1,101 @@
+{% extends "admin/base.html" %}
+{% block title %}Phân tích · Cổng Quản trị Trip-Tracker{% endblock %}
+{% block content %}
+<div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;">
+  <div>
+    <h1>Phân tích hành vi &amp; tăng trưởng</h1>
+    <p class="muted" style="margin:4px 0 0 0;">7 biểu đồ SVG thuần không phụ thuộc thư viện ngoài, tổng hợp trực tiếp từ PostgreSQL.</p>
+  </div>
+  <form method="get" action="/analytics" class="filter-bar">
+    <select name="range" class="select" aria-label="Khoảng thời gian">
+      <option value="7d" {% if range == "7d" %}selected{% endif %}>7 ngày qua</option>
+      <option value="30d" {% if range == "30d" %}selected{% endif %}>30 ngày qua</option>
+      <option value="90d" {% if range == "90d" %}selected{% endif %}>90 ngày qua</option>
+      <option value="all" {% if range == "all" %}selected{% endif %}>Toàn thời gian</option>
+    </select>
+    <select name="groupBy" class="select" aria-label="Nhóm theo">
+      <option value="purpose" {% if group_by == "purpose" %}selected{% endif %}>Theo mục đích</option>
+      <option value="region" {% if group_by == "region" %}selected{% endif %}>Theo vùng miền</option>
+    </select>
+    <button type="submit" class="btn btn-primary">Áp dụng</button>
+  </form>
+</div>
+
+<section class="grid-kpi" aria-label="Chỉ số phân tích">
+  <div class="card">
+    <div class="kpi-label">Chuyến đi tạo mới</div>
+    <div class="kpi-val">{{ trips_created }}</div>
+    <div style="margin-top:6px;">{{ sparkline_svg|safe }}</div>
+  </div>
+  <div class="card">
+    <div class="kpi-label">Lượt xem địa điểm</div>
+    <div class="kpi-val">{{ place_views }}</div>
+    <div class="muted">Khoảng {{ range }}</div>
+  </div>
+  <div class="card">
+    <div class="kpi-label">Chuyến công khai</div>
+    <div class="kpi-val">{{ public_trips }}</div>
+    <div class="muted">Đang hiển thị cộng đồng</div>
+  </div>
+  <div class="card">
+    <div class="kpi-label">Tỉ lệ chuyển đổi đầu-cuối</div>
+    <div class="kpi-val">{{ funnel_conversion_pct }}%</div>
+    <div class="muted">Xem → Tạo chuyến</div>
+  </div>
+</section>
+
+<section class="grid-2">
+  <div class="card">
+    <h2>1. Xu hướng theo ngày</h2>
+    {{ trends_svg|safe }}
+  </div>
+  <div class="card">
+    <h2>2. Phễu chuyển đổi</h2>
+    {{ funnel_svg|safe }}
+  </div>
+  <div class="card">
+    <h2>3. Phân bổ mục đích / danh mục</h2>
+    {{ donut_svg|safe }}
+  </div>
+  <div class="card">
+    <h2>4. Xếp hạng vùng miền nổi bật</h2>
+    {{ regions_svg|safe }}
+  </div>
+  <div class="card">
+    <h2>5. Mật độ hoạt động theo khung giờ</h2>
+    {{ heatmap_svg|safe }}
+  </div>
+  <div class="card">
+    <h2>6. Nhóm người dùng &amp; giữ chân theo tuần</h2>
+    {{ cohort_svg|safe }}
+  </div>
+</section>
+
+<section class="card">
+  <h2>Khoảng trống nội dung tìm kiếm (k-anonymity &ge; 5)</h2>
+  {% if content_gaps.is_empty() %}
+    <p class="muted">Không ghi nhận từ khóa tìm kiếm thiếu kết quả vượt ngưỡng k-anonymity.</p>
+  {% else %}
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Từ khóa</th>
+            <th>Lượt tìm kiếm</th>
+            <th>Trung bình kết quả</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for gap in content_gaps %}
+          <tr>
+            <td><strong>{{ gap.query }}</strong></td>
+            <td>{{ gap.searches }}</td>
+            <td>{{ gap.avg_results }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% endif %}
+</section>
+{% endblock %}

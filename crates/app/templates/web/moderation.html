@@ -1,0 +1,58 @@
+{% extends "web/base.html" %}
+{% block title %}Kiểm duyệt &amp; An toàn — TripTracker{% endblock %}
+{% block content %}
+<div style="margin-bottom:12px;"><a href="/me">← Quay lại Không gian cá nhân</a></div>
+<h1 class="tt-h1">Kiểm duyệt &amp; An toàn cộng đồng</h1>
+{% if !is_authenticated %}
+  <div class="tt-card"><p class="tt-muted" style="margin:0;">Vui lòng <a href="/login?next=/moderation">đăng nhập</a> để xem báo cáo và danh sách chặn.</p></div>
+{% else %}
+  <section class="tt-card" style="margin-bottom:20px;">
+    <h2 class="tt-h2">Gửi báo cáo vi phạm</h2>
+    <form onsubmit="return submitReport(event)">
+      <div class="tt-grid-2">
+        <div class="tt-field">
+          <label class="tt-label" for="targetType">Loại đối tượng</label>
+          <select class="tt-select" id="targetType">
+            <option value="post">Bài viết</option>
+            <option value="place">Địa điểm</option>
+            <option value="user">Người dùng</option>
+          </select>
+        </div>
+        <div class="tt-field">
+          <label class="tt-label" for="targetId">Mã đối tượng</label>
+          <input class="tt-input" id="targetId" required>
+        </div>
+      </div>
+      <div class="tt-field">
+        <label class="tt-label" for="reason">Lý do báo cáo</label>
+        <input class="tt-input" id="reason" required placeholder="Thông tin sai lệch, spam, nội dung không phù hợp...">
+      </div>
+      <button class="tt-btn tt-btn-primary" type="submit">Gửi báo cáo</button>
+    </form>
+  </section>
+
+  <section class="tt-card">
+    <h2 class="tt-h2">Hàng đợi kiểm duyệt ({{ queue_count }})</h2>
+    <p class="tt-muted" style="margin:0;">Các báo cáo đang chờ xử lý bởi đội ngũ quản trị viên.</p>
+  </section>
+{% endif %}
+{% endblock %}
+{% block scripts %}
+<script>
+  async function submitReport(e) {
+    e.preventDefault();
+    try {
+      await ttApi('/api/moderation/reports', {
+        method: 'POST',
+        body: {
+          targetType: document.getElementById('targetType').value,
+          targetId: document.getElementById('targetId').value,
+          reason: document.getElementById('reason').value
+        }
+      });
+      ttToast('Đã gửi báo cáo!');
+    } catch (err) { ttToast(err.message, true); }
+    return false;
+  }
+</script>
+{% endblock %}
