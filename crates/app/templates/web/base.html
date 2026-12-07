@@ -1191,9 +1191,9 @@
       background: var(--surface-muted);
     }
 
-    /* Trip Sheet View & Mode Switcher */
+    /* Trip Sheet View & Mode Switcher (Laptop/Desktop >= 1024px only) */
     .tt-trip-view-bar {
-      display: flex;
+      display: none;
       align-items: center;
       justify-content: space-between;
       flex-wrap: wrap;
@@ -1206,9 +1206,13 @@
       cursor: pointer;
       font-family: inherit;
     }
-    #tt-trip-workspace[data-trip-view="cards"] #tt-sheet-view { display: none; }
-    #tt-trip-workspace[data-trip-view="sheet"] .tt-trip-split { display: none; }
-    #tt-trip-workspace[data-trip-view="sheet"] .tt-mobile-mode-bar { display: none; }
+    #tt-sheet-view { display: none; }
+    @media (min-width: 1024px) {
+      .tt-trip-view-bar { display: flex; }
+      #tt-trip-workspace[data-trip-view="cards"] #tt-sheet-view { display: none; }
+      #tt-trip-workspace[data-trip-view="sheet"] #tt-sheet-view { display: block; }
+      #tt-trip-workspace[data-trip-view="sheet"] .tt-trip-split { display: none; }
+    }
 
     .tt-sheet-toolbar {
       display: flex;
@@ -1762,8 +1766,14 @@
       if (window.ttMotion) window.ttMotion.animateDayFilter();
     };
 
+    function ttIsDesktopSheetViewport() {
+      return window.innerWidth >= 1024;
+    }
+
     window.ttSetTripViewMode = function (mode, opts) {
-      var next = mode === 'sheet' ? 'sheet' : 'cards';
+      var requested = mode === 'sheet' ? 'sheet' : 'cards';
+      var isDesktop = ttIsDesktopSheetViewport();
+      var next = (requested === 'sheet' && isDesktop) ? 'sheet' : 'cards';
       var ws = document.getElementById('tt-trip-workspace');
       if (!ws) return;
       ws.setAttribute('data-trip-view', next);
@@ -1772,10 +1782,10 @@
         btn.classList.toggle('active', active);
         btn.setAttribute('aria-selected', active ? 'true' : 'false');
       });
-      if (!(opts && opts.skipSave)) {
+      if (!(opts && opts.skipSave) && isDesktop) {
         try { localStorage.setItem('tt:trip-view', next); } catch (_) {}
       }
-      if (!(opts && opts.skipUrl) && window.history && window.history.replaceState) {
+      if (!(opts && opts.skipUrl) && isDesktop && window.history && window.history.replaceState) {
         try {
           var url = new URL(window.location.href);
           if (next === 'sheet') url.searchParams.set('view', 'sheet');
@@ -1797,20 +1807,36 @@
     function ttInitTripViewMode() {
       var ws = document.getElementById('tt-trip-workspace');
       if (!ws) return;
-      var param = '';
-      try { param = new URLSearchParams(window.location.search).get('view') || ''; } catch (_) {}
-      if (param === 'sheet') {
-        window.ttSetTripViewMode('sheet', { skipUrl: true });
-        return;
+
+      function syncViewportView() {
+        if (!ttIsDesktopSheetViewport()) {
+          window.ttSetTripViewMode('cards', { skipSave: true, skipUrl: true });
+          return;
+        }
+        var param = '';
+        try { param = new URLSearchParams(window.location.search).get('view') || ''; } catch (_) {}
+        if (param === 'sheet') {
+          window.ttSetTripViewMode('sheet', { skipUrl: true });
+          return;
+        }
+        if (param === 'cards') {
+          window.ttSetTripViewMode('cards', { skipUrl: true });
+          return;
+        }
+        var saved = '';
+        try { saved = localStorage.getItem('tt:trip-view') || ''; } catch (_) {}
+        if (saved === 'sheet') {
+          window.ttSetTripViewMode('sheet', { skipUrl: true, skipSave: true });
+        } else {
+          window.ttSetTripViewMode('cards', { skipUrl: true, skipSave: true });
+        }
       }
-      if (param === 'cards') {
-        window.ttSetTripViewMode('cards', { skipUrl: true });
-        return;
-      }
-      var saved = '';
-      try { saved = localStorage.getItem('tt:trip-view') || ''; } catch (_) {}
-      if (saved === 'sheet') {
-        window.ttSetTripViewMode('sheet', { skipUrl: true, skipSave: true });
+
+      syncViewportView();
+      if (window.matchMedia) {
+        var mq = window.matchMedia('(min-width: 1024px)');
+        if (mq.addEventListener) mq.addEventListener('change', syncViewportView);
+        else if (mq.addListener) mq.addListener(syncViewportView);
       }
     }
 
@@ -1835,7 +1861,7 @@
     window.ttFocusMapStop = function (id, switchToMapOnMobile) {
       window.ttHighlightStopCard(id, false);
       var ws = document.getElementById('tt-trip-workspace');
-      if (ws && ws.getAttribute('data-trip-view') === 'sheet') return;
+      if (ttIsDesktopSheetViewport() && ws && ws.getAttribute('data-trip-view') === 'sheet') return;
       if (switchToMapOnMobile && window.innerWidth < 1024) {
         window.ttSetTripMobileTab('map');
       }
