@@ -16,6 +16,7 @@ use tower_http::services::{ServeDir, ServeFile};
 use crate::http::{AuthUser, apply_security_headers, authenticate_request};
 use crate::state::{AppState, get_state};
 
+#[allow(dead_code)]
 #[derive(Clone, Debug)]
 pub struct PlaceCard {
     pub id: String,
