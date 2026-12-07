@@ -1,0 +1,11 @@
+.git
+.gitignore
+target
+**/target
+data
+.env
+.env.*
+!.env.example
+.run-pids
+.run-*.log
+.DS_Store

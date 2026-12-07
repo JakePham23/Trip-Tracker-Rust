@@ -1,0 +1,145 @@
+services:
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: trip-tracker-rust:latest
+    command: ["serve-web"]
+    restart: unless-stopped
+    ports:
+      - "${APP_PORT:-3000}:3000"
+    networks:
+      trip_net:
+        aliases: ["app"]
+    volumes:
+      - uploads_data:/app/data/uploads
+    environment:
+      PORT: 3000
+      DATABASE_DRIVER: postgres
+      DATABASE_URL: ${DOCKER_DATABASE_URL:-${DATABASE_URL}}
+      DB_AUTO_MIGRATE_ON_BOOT: "true"
+      APP_URL: ${APP_URL:-http://localhost:3000}
+      WEB_APP_URL: ${WEB_APP_URL:-${APP_URL:-http://localhost:3000}}
+      ADMIN_APP_URL: http://admin:3100
+      ADMIN_PUBLIC_URL: ${ADMIN_PUBLIC_URL:-http://127.0.0.1:3100}
+      ADMIN_DEPLOYMENT_MODE: ${ADMIN_DEPLOYMENT_MODE:-session-handoff}
+      ADMIN_INTERNAL_SECRET: ${ADMIN_INTERNAL_SECRET:-${AUTH_ENCRYPTION_KEY}}
+      AUTH_ENCRYPTION_KEY: ${AUTH_ENCRYPTION_KEY}
+      SESSION_SECRET: ${SESSION_SECRET:-${AUTH_ENCRYPTION_KEY}}
+      MEDIA_SIGNING_SECRET: ${MEDIA_SIGNING_SECRET:-}
+      WORKER_SHARED_SECRET: ${WORKER_SHARED_SECRET:-}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      PUBLIC_DIR: /app/public
+      STORAGE_DIR: /app/data/uploads
+      OUTBOX_DIR: /app/data/mail-outbox
+      RUST_LOG: ${RUST_LOG:-info}
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:3000/api/health/live || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 15s
+
+  admin:
+    image: trip-tracker-rust:latest
+    command: ["serve-admin"]
+    restart: unless-stopped
+    depends_on:
+      app:
+        condition: service_healthy
+    ports:
+      - "${ADMIN_BIND_HOST:-127.0.0.1}:${ADMIN_PORT:-3100}:3100"
+    networks:
+      trip_net:
+        aliases: ["admin"]
+    volumes:
+      - uploads_data:/app/data/uploads:ro
+    environment:
+      ADMIN_PORT: 3100
+      DATABASE_DRIVER: postgres
+      DATABASE_URL: ${DOCKER_DATABASE_URL:-${DATABASE_URL}}
+      DB_AUTO_MIGRATE_ON_BOOT: "false"
+      WEB_APP_URL: ${WEB_APP_URL:-${APP_URL:-http://localhost:3000}}
+      ADMIN_APP_URL: http://127.0.0.1:3100
+      ADMIN_PUBLIC_URL: ${ADMIN_PUBLIC_URL:-http://127.0.0.1:3100}
+      ADMIN_DEPLOYMENT_MODE: ${ADMIN_DEPLOYMENT_MODE:-session-handoff}
+      ADMIN_INTERNAL_SECRET: ${ADMIN_INTERNAL_SECRET:-${AUTH_ENCRYPTION_KEY}}
+      AUTH_ENCRYPTION_KEY: ${AUTH_ENCRYPTION_KEY}
+      SESSION_SECRET: ${SESSION_SECRET:-${AUTH_ENCRYPTION_KEY}}
+      MEDIA_SIGNING_SECRET: ${MEDIA_SIGNING_SECRET:-}
+      CF_ACCESS_TEAM_DOMAIN: ${CF_ACCESS_TEAM_DOMAIN:-}
+      CF_ACCESS_POLICY_AUD: ${CF_ACCESS_POLICY_AUD:-}
+      RUST_LOG: ${RUST_LOG:-info}
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:3100/api/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+  worker:
+    image: trip-tracker-rust:latest
+    command: ["worker"]
+    restart: unless-stopped
+    depends_on:
+      app:
+        condition: service_healthy
+    networks:
+      - trip_net
+    volumes:
+      - uploads_data:/app/data/uploads
+    environment:
+      DATABASE_DRIVER: postgres
+      DATABASE_URL: ${DOCKER_DATABASE_URL:-${DATABASE_URL}}
+      DB_AUTO_MIGRATE_ON_BOOT: "false"
+      WEB_APP_URL: http://app:3000
+      WORKER_SHARED_SECRET: ${WORKER_SHARED_SECRET:-}
+      STORAGE_DIR: /app/data/uploads
+      OUTBOX_DIR: /app/data/mail-outbox
+      RUST_LOG: ${RUST_LOG:-info}
+
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    profiles: ["cloudflare"]
+    restart: unless-stopped
+    depends_on:
+      app:
+        condition: service_healthy
+    networks:
+      - trip_net
+    command: ["tunnel", "--no-autoupdate", "run"]
+    environment:
+      TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN:-}
+
+  cloudflared-quick:
+    image: cloudflare/cloudflared:latest
+    profiles: ["cloudflare-quick"]
+    restart: unless-stopped
+    depends_on:
+      app:
+        condition: service_healthy
+    networks:
+      - trip_net
+    command: ["tunnel", "--no-autoupdate", "--url", "http://app:3000"]
+
+  cloudflared-admin-quick:
+    image: cloudflare/cloudflared:latest
+    profiles: ["cloudflare-quick"]
+    restart: unless-stopped
+    depends_on:
+      admin:
+        condition: service_healthy
+    networks:
+      - trip_net
+    command: ["tunnel", "--no-autoupdate", "--url", "http://admin:3100"]
+
+networks:
+  trip_net:
+    external: true
+    name: trip-tracker_default
+
+volumes:
+  uploads_data:
+    external: true
+    name: trip-tracker_uploads_data
