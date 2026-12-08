@@ -3958,6 +3958,8 @@ const LEAFLET_LAYERS_2X: &[u8] = include_bytes!("../../assets/vendor/leaflet/ima
 const GSAP_JS: &[u8] = include_bytes!("../../assets/vendor/gsap/gsap.min.js");
 const GSAP_SCROLLTRIGGER_JS: &[u8] =
     include_bytes!("../../assets/vendor/gsap/ScrollTrigger.min.js");
+const TT3D_ENGINE_JS: &[u8] = include_bytes!("../../assets/vendor/tt3d/ribbon-engine.min.js");
+const TT3D_SHOWCASE_JS: &[u8] = include_bytes!("../../assets/vendor/tt3d/showcase.js");
 
 fn static_asset_response(bytes: &'static [u8], content_type: &'static str) -> Response {
     let mut res = (StatusCode::OK, bytes).into_response();
@@ -4002,6 +4004,14 @@ async fn gsap_scrolltrigger_handler() -> Response {
     )
 }
 
+async fn tt3d_engine_js_handler() -> Response {
+    static_asset_response(TT3D_ENGINE_JS, "application/javascript; charset=utf-8")
+}
+
+async fn tt3d_showcase_js_handler() -> Response {
+    static_asset_response(TT3D_SHOWCASE_JS, "application/javascript; charset=utf-8")
+}
+
 fn build_router<S>() -> Router<S>
 where
     S: Clone + Send + Sync + 'static,
@@ -4016,6 +4026,11 @@ where
             "/vendor/gsap/ScrollTrigger.min.js",
             get(gsap_scrolltrigger_handler),
         )
+        .route(
+            "/vendor/tt3d/ribbon-engine.min.js",
+            get(tt3d_engine_js_handler),
+        )
+        .route("/vendor/tt3d/showcase.js", get(tt3d_showcase_js_handler))
         .route("/", get(home_handler))
         .route("/explore", get(explore_handler))
         .route("/library", get(library_handler))
@@ -4185,8 +4200,9 @@ pub async fn handle_ui(req: Request) -> Response {
 #[cfg(test)]
 mod tests {
     use super::{
-        DaySection, StopItem, TripCard, build_trip_editor_json, category_label, format_vnd,
-        transport_mode_label, trip_member_role_meta, trip_status_label, trip_visibility_label,
+        DaySection, StopItem, TT3D_ENGINE_JS, TT3D_SHOWCASE_JS, TripCard, build_trip_editor_json,
+        category_label, format_vnd, transport_mode_label, trip_member_role_meta, trip_status_label,
+        trip_visibility_label,
     };
 
     #[test]
@@ -4330,5 +4346,15 @@ mod tests {
         let (viewer_lbl, _, viewer_badges) = trip_member_role_meta("viewer");
         assert_eq!(viewer_lbl, "Chỉ xem (View)");
         assert!(viewer_badges.contains(&"Xem lịch trình & bản đồ"));
+    }
+
+    #[test]
+    fn test_tt3d_vendor_assets_embedded() {
+        assert!(!TT3D_ENGINE_JS.is_empty());
+        assert!(!TT3D_SHOWCASE_JS.is_empty());
+        let engine = std::str::from_utf8(TT3D_ENGINE_JS).expect("engine utf8");
+        let showcase = std::str::from_utf8(TT3D_SHOWCASE_JS).expect("showcase utf8");
+        assert!(engine.contains("createWebglRibbonRenderer"));
+        assert!(showcase.contains("TTShowcase"));
     }
 }
