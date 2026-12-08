@@ -145,6 +145,7 @@ pub struct StopItem {
     pub place_id: String,
     pub thumb_url: String,
     pub hero_url: String,
+    pub category: String,
     pub category_label: String,
     pub start_time: String,
     pub duration_min: i32,
@@ -178,10 +179,12 @@ pub struct StopItem {
 
 #[derive(Clone, Debug)]
 pub struct DaySection {
+    pub id: String,
     pub day_index: usize,
     pub color: String,
     pub label: String,
     pub title: String,
+    pub date: String,
     pub stop_count: usize,
     pub total_cost: i64,
     pub total_cost_formatted: String,
@@ -433,6 +436,9 @@ struct TripDetailTemplate {
     done_stops: usize,
     day_count: usize,
     can_edit: bool,
+    can_manage: bool,
+    hide_costs_in_share: bool,
+    current_user_id: String,
 }
 
 #[derive(Template)]
@@ -444,6 +450,10 @@ struct TripEditTemplate {
     trip: TripCard,
     has_map: bool,
     map_json: String,
+    can_edit: bool,
+    can_manage: bool,
+    hide_costs_in_share: bool,
+    editor_json: String,
 }
 
 #[derive(Template)]
@@ -738,7 +748,7 @@ fn trip_status_label(status: &str) -> String {
     match status {
         "planning" => "Đang lên kế hoạch".to_string(),
         "ongoing" => "Đang đi".to_string(),
-        "completed" => "Đã hoàn thành".to_string(),
+        "done" | "completed" => "Đã hoàn thành".to_string(),
         "archived" => "Đã lưu trữ".to_string(),
         other => other.to_string(),
     }
@@ -747,7 +757,8 @@ fn trip_status_label(status: &str) -> String {
 fn trip_visibility_label(vis: &str) -> String {
     match vis {
         "public" => "Công khai".to_string(),
-        "unlisted" => "Chia sẻ qua link".to_string(),
+        "link" | "unlisted" => "Có liên kết".to_string(),
+        "members" => "Chỉ thành viên".to_string(),
         "private" => "Riêng tư".to_string(),
         other => other.to_string(),
     }
@@ -765,6 +776,7 @@ fn transport_mode_label(mode: &str) -> String {
     match mode.trim().to_ascii_lowercase().as_str() {
         "" => String::new(),
         "walk" | "walking" | "di-bo" => "Đi bộ".to_string(),
+        "bike" => "Xe máy / Xe đạp".to_string(),
         "motorbike" | "xe-may" | "scooter" => "Xe máy".to_string(),
         "car" | "o-to" | "taxi" | "grab" => "Ô tô / Taxi".to_string(),
         "bus" | "xe-khach" => "Xe khách / Bus".to_string(),
@@ -1176,6 +1188,7 @@ fn build_trip_stops_json(
                 "placeId": s.place_id,
                 "thumbUrl": s.thumb_url,
                 "heroUrl": s.hero_url,
+                "category": s.category,
                 "categoryLabel": s.category_label,
                 "startTime": s.start_time,
                 "durationMin": s.duration_min,
@@ -1213,6 +1226,71 @@ fn build_trip_stops_json(
         "canEdit": can_edit,
         "hideCosts": hide_costs,
         "stops": stops,
+    });
+    safe_json_script(&payload)
+}
+
+fn build_trip_editor_json(
+    trip: &TripCard,
+    days: &[DaySection],
+    can_edit: bool,
+    can_manage: bool,
+    hide_costs_in_share: bool,
+) -> String {
+    let day_items: Vec<serde_json::Value> = days
+        .iter()
+        .map(|day| {
+            let stop_items: Vec<serde_json::Value> = day
+                .stops
+                .iter()
+                .map(|s| {
+                    json!({
+                        "id": s.id,
+                        "version": s.version,
+                        "order": s.order,
+                        "name": s.name,
+                        "placeId": s.place_id,
+                        "category": s.category,
+                        "categoryLabel": s.category_label,
+                        "startTime": s.start_time,
+                        "durationMin": s.duration_min,
+                        "cost": s.cost,
+                        "status": s.status,
+                        "transportMode": s.transport_mode,
+                        "transportLabel": s.transport_label,
+                        "note": s.note,
+                        "mapUrl": s.map_url,
+                        "photoTips": s.photo_tips,
+                        "trendIdea": s.trend_idea,
+                    })
+                })
+                .collect();
+            json!({
+                "id": day.id,
+                "dayIndex": day.day_index,
+                "color": day.color,
+                "label": day.label,
+                "title": day.title,
+                "date": day.date,
+                "stops": stop_items,
+            })
+        })
+        .collect();
+
+    let payload = json!({
+        "trip": {
+            "id": trip.id,
+            "name": trip.name,
+            "departure": trip.departure,
+            "startDate": trip.start_date,
+            "budget": trip.budget,
+            "status": trip.status,
+            "visibility": trip.visibility,
+            "hideCostsInShare": hide_costs_in_share,
+        },
+        "canEdit": can_edit,
+        "canManage": can_manage,
+        "days": day_items,
     });
     safe_json_script(&payload)
 }
@@ -1499,7 +1577,7 @@ async fn load_explore_posts(
 
 async fn load_trip_days(state: &AppState, trip_id: &str, hide_costs: bool) -> Vec<DaySection> {
     let day_rows = sqlx::query(
-        "SELECT id, label, COALESCE(title, '') AS title FROM days WHERE trip_id = $1 ORDER BY position ASC",
+        "SELECT id, label, COALESCE(title, '') AS title, COALESCE(date::text, '') AS date FROM days WHERE trip_id = $1 ORDER BY position ASC",
     )
     .bind(trip_id)
     .fetch_all(state.pool())
@@ -1600,6 +1678,7 @@ async fn load_trip_days(state: &AppState, trip_id: &str, hide_costs: bool) -> Ve
             } else {
                 category_label(&cat)
             },
+            category: cat,
             start_time: s.try_get("start_time").unwrap_or_default(),
             duration_min,
             duration_text: format_duration_vi(duration_min),
@@ -1649,10 +1728,12 @@ async fn load_trip_days(state: &AppState, trip_id: &str, hide_costs: bool) -> Ve
             let total_cost: i64 = stops.iter().map(|s| s.cost).sum();
             let total_duration_min: i32 = stops.iter().map(|s| s.duration_min).sum();
             DaySection {
+                id,
                 day_index,
                 color: day_accent_color(day_index),
                 label: d.try_get("label").unwrap_or_default(),
                 title: d.try_get("title").unwrap_or_default(),
+                date: d.try_get("date").unwrap_or_default(),
                 stop_count,
                 total_cost,
                 total_cost_formatted: format_vnd(total_cost),
@@ -2582,7 +2663,7 @@ async fn load_accessible_trip(
     let allowed = if visibility == "public" {
         true
     } else if let Some(u) = user {
-        if owner_id.as_deref() == Some(u.id.as_str()) {
+        if u.role == "admin" || owner_id.as_deref() == Some(u.id.as_str()) {
             true
         } else {
             sqlx::query("SELECT 1 FROM trip_members WHERE trip_id = $1 AND user_id = $2 LIMIT 1")
@@ -2625,25 +2706,36 @@ async fn load_accessible_trip(
     })
 }
 
-async fn can_edit_trip_ui(state: &AppState, trip_id: &str, user: &Option<AuthUser>) -> bool {
-    let Some(u) = user else {
-        return false;
-    };
-    if u.role == "admin" {
-        return true;
-    }
-    let owner_id: Option<String> = sqlx::query_scalar(
-        "SELECT owner_id FROM trips WHERE id = $1 AND deleted_at IS NULL LIMIT 1",
+async fn load_trip_ui_access(
+    state: &AppState,
+    trip_id: &str,
+    user: &Option<AuthUser>,
+) -> (bool, bool, bool, bool) {
+    let row = sqlx::query(
+        "SELECT owner_id, COALESCE(hide_costs_in_share, false) AS hide_costs_in_share FROM trips WHERE id = $1 AND deleted_at IS NULL LIMIT 1",
     )
     .bind(trip_id)
     .fetch_optional(state.pool())
     .await
     .ok()
     .flatten();
-    if owner_id.as_deref() == Some(u.id.as_str()) {
-        return true;
+
+    let owner_id: Option<String> = row.as_ref().and_then(|r| r.try_get("owner_id").ok());
+    let hide_costs_in_share: bool = row
+        .as_ref()
+        .and_then(|r| r.try_get("hide_costs_in_share").ok())
+        .unwrap_or(false);
+
+    let Some(u) = user else {
+        return (false, false, false, hide_costs_in_share);
+    };
+    if u.role == "admin" {
+        return (true, true, true, hide_costs_in_share);
     }
-    let role: Option<String> = sqlx::query_scalar(
+    if owner_id.as_deref() == Some(u.id.as_str()) {
+        return (true, true, true, hide_costs_in_share);
+    }
+    let member_role: Option<String> = sqlx::query_scalar(
         "SELECT role FROM trip_members WHERE trip_id = $1 AND user_id = $2 LIMIT 1",
     )
     .bind(trip_id)
@@ -2652,7 +2744,9 @@ async fn can_edit_trip_ui(state: &AppState, trip_id: &str, user: &Option<AuthUse
     .await
     .ok()
     .flatten();
-    matches!(role.as_deref(), Some("owner" | "editor"))
+    let is_member = member_role.is_some();
+    let can_edit = matches!(member_role.as_deref(), Some("owner" | "editor"));
+    (is_member, can_edit, false, hide_costs_in_share)
 }
 
 async fn trip_detail_handler(headers: HeaderMap, Path(id): Path<String>) -> Response {
@@ -2660,13 +2754,20 @@ async fn trip_detail_handler(headers: HeaderMap, Path(id): Path<String>) -> Resp
     let user = authenticate_request(&state, &headers).await;
     let (is_authenticated, user_display_name) = auth_ctx(&user);
 
-    let Some(trip) = load_accessible_trip(&state, &id, &user).await else {
+    let Some(mut trip) = load_accessible_trip(&state, &id, &user).await else {
         return not_found_response(is_authenticated, user_display_name);
     };
-    let can_edit = can_edit_trip_ui(&state, &id, &user).await;
-    let days = load_trip_days(&state, &id, false).await;
+    let (is_member, can_edit, can_manage, hide_costs_in_share) =
+        load_trip_ui_access(&state, &id, &user).await;
+    let hide_costs_for_viewer = !is_member && hide_costs_in_share;
+    let days = load_trip_days(&state, &id, hide_costs_for_viewer).await;
+    if hide_costs_for_viewer {
+        trip.budget = 0;
+        trip.budget_formatted = "Đang ẩn".to_string();
+    }
+    let current_user_id = user.as_ref().map(|u| u.id.clone()).unwrap_or_default();
     let (has_map, map_json) = build_trip_map_json("Bản đồ lịch trình", &days);
-    let stops_json = build_trip_stops_json(&id, &days, can_edit, false);
+    let stops_json = build_trip_stops_json(&id, &days, can_edit, hide_costs_for_viewer);
     let stats = summarize_trip_days(&days, trip.budget);
     let status_label = trip_status_label(&trip.status);
     let visibility_label = trip_visibility_label(&trip.visibility);
@@ -2684,14 +2785,33 @@ async fn trip_detail_handler(headers: HeaderMap, Path(id): Path<String>) -> Resp
             stops_json,
             status_label,
             visibility_label,
-            budget_formatted: stats.budget_formatted,
-            total_cost_formatted: stats.total_cost_formatted,
-            budget_pct: stats.budget_pct,
-            budget_over: stats.budget_over,
+            budget_formatted: if hide_costs_for_viewer {
+                "Đang ẩn".to_string()
+            } else {
+                stats.budget_formatted
+            },
+            total_cost_formatted: if hide_costs_for_viewer {
+                "Đang ẩn".to_string()
+            } else {
+                stats.total_cost_formatted
+            },
+            budget_pct: if hide_costs_for_viewer {
+                0
+            } else {
+                stats.budget_pct
+            },
+            budget_over: if hide_costs_for_viewer {
+                false
+            } else {
+                stats.budget_over
+            },
             total_stops: stats.total_stops,
             done_stops: stats.done_stops,
             day_count,
             can_edit,
+            can_manage,
+            hide_costs_in_share,
+            current_user_id,
         },
         StatusCode::OK,
     )
@@ -2701,12 +2821,38 @@ async fn trip_edit_handler(headers: HeaderMap, Path(id): Path<String>) -> Respon
     let state = get_state().await;
     let user = authenticate_request(&state, &headers).await;
     let (is_authenticated, user_display_name) = auth_ctx(&user);
+    if !is_authenticated {
+        let safe_id: String = id
+            .chars()
+            .filter(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '_')
+            .collect();
+        let next_path = if safe_id.is_empty() {
+            "/trips".to_string()
+        } else {
+            format!("/trips/{safe_id}/edit")
+        };
+        let encoded_next: String =
+            url::form_urlencoded::byte_serialize(next_path.as_bytes()).collect();
+        let mut res =
+            axum::response::Redirect::to(&format!("/login?next={encoded_next}")).into_response();
+        apply_security_headers(res.headers_mut(), false);
+        return res;
+    }
 
     let Some(trip) = load_accessible_trip(&state, &id, &user).await else {
         return not_found_response(is_authenticated, user_display_name);
     };
-    let days = load_trip_days(&state, &id, false).await;
-    let (has_map, map_json) = build_trip_map_json("Bản đồ các điểm dừng", &days);
+    let (_is_member, can_edit, can_manage, hide_costs_in_share) =
+        load_trip_ui_access(&state, &id, &user).await;
+    let (has_map, map_json, editor_json) = if can_edit {
+        let days = load_trip_days(&state, &id, false).await;
+        let (has_map, map_json) = build_trip_map_json("Bản đồ các điểm dừng", &days);
+        let editor_json =
+            build_trip_editor_json(&trip, &days, can_edit, can_manage, hide_costs_in_share);
+        (has_map, map_json, editor_json)
+    } else {
+        (false, "{}".to_string(), "{}".to_string())
+    };
 
     render_html(
         TripEditTemplate {
@@ -2716,6 +2862,10 @@ async fn trip_edit_handler(headers: HeaderMap, Path(id): Path<String>) -> Respon
             trip,
             has_map,
             map_json,
+            can_edit,
+            can_manage,
+            hide_costs_in_share,
+            editor_json,
         },
         StatusCode::OK,
     )
@@ -2728,7 +2878,15 @@ async fn share_trip_handler(headers: HeaderMap, Path(token): Path<String>) -> Re
 
     let token_hash = tt_auth::hash_token_sha256(&token);
     let link_row = sqlx::query(
-        "SELECT trip_id, COALESCE(hide_costs, false) AS hide_costs FROM share_links WHERE token_hash = $1 AND revoked_at IS NULL LIMIT 1",
+        r#"
+        SELECT trip_id, COALESCE(hide_costs, false) AS hide_costs
+        FROM share_links
+        WHERE token_hash = $1
+          AND revoked_at IS NULL
+          AND (expires_at IS NULL OR expires_at > now())
+          AND (max_uses IS NULL OR use_count < max_uses)
+        LIMIT 1
+        "#,
     )
     .bind(&token_hash)
     .fetch_optional(state.pool())
@@ -2736,16 +2894,17 @@ async fn share_trip_handler(headers: HeaderMap, Path(token): Path<String>) -> Re
     .ok()
     .flatten();
 
-    let (trip_id, hide_costs) = match link_row {
+    let (trip_id, hide_costs, via_valid_share_link) = match link_row {
         Some(r) => (
             r.try_get::<String, _>("trip_id").unwrap_or_default(),
             r.try_get::<bool, _>("hide_costs").unwrap_or(false),
+            true,
         ),
-        None => (token.clone(), false),
+        None => (token.clone(), true, false),
     };
 
     let row = sqlx::query(
-        "SELECT id, name, departure, COALESCE(start_date::text, '') AS start_date, status, visibility, COALESCE(budget, 0)::bigint AS budget FROM trips WHERE id = $1 AND deleted_at IS NULL LIMIT 1",
+        "SELECT id, name, departure, COALESCE(start_date::text, '') AS start_date, status, visibility, COALESCE(budget, 0)::bigint AS budget, COALESCE(hide_costs_in_share, false) AS hide_costs_in_share FROM trips WHERE id = $1 AND deleted_at IS NULL LIMIT 1",
     )
     .bind(&trip_id)
     .fetch_optional(state.pool())
@@ -2755,6 +2914,15 @@ async fn share_trip_handler(headers: HeaderMap, Path(token): Path<String>) -> Re
 
     let Some(row) = row else {
         return not_found_response(is_authenticated, user_display_name);
+    };
+    let trip_visibility: String = row.try_get("visibility").unwrap_or_default();
+    if !via_valid_share_link && trip_visibility != "public" {
+        return not_found_response(is_authenticated, user_display_name);
+    }
+    let hide_costs = if via_valid_share_link {
+        hide_costs
+    } else {
+        row.try_get("hide_costs_in_share").unwrap_or(true)
     };
     let days = load_trip_days(&state, &trip_id, hide_costs).await;
     let (has_map, map_json) = build_trip_map_json("Bản đồ lịch trình", &days);
@@ -3445,7 +3613,10 @@ async fn dev_mail_handler(headers: HeaderMap) -> Response {
 
     let is_prod = std::env::var("NODE_ENV")
         .ok()
-        .is_some_and(|v| v.trim().eq_ignore_ascii_case("production"));
+        .map(|v| v.trim().to_ascii_lowercase())
+        .filter(|v| !v.is_empty())
+        .unwrap_or_else(|| "production".to_string())
+        == "production";
     let mail_driver = std::env::var("MAIL_DRIVER")
         .ok()
         .map(|v| v.trim().to_ascii_lowercase())
@@ -3789,12 +3960,16 @@ pub async fn handle_ui(req: Request) -> Response {
 
 #[cfg(test)]
 mod tests {
-    use super::{format_vnd, transport_mode_label};
+    use super::{
+        DaySection, StopItem, TripCard, build_trip_editor_json, category_label, format_vnd,
+        transport_mode_label, trip_status_label, trip_visibility_label,
+    };
 
     #[test]
     fn test_transport_mode_label() {
         assert_eq!(transport_mode_label(""), "");
         assert_eq!(transport_mode_label("walk"), "Đi bộ");
+        assert_eq!(transport_mode_label("bike"), "Xe máy / Xe đạp");
         assert_eq!(transport_mode_label("MOTORBIKE"), "Xe máy");
         assert_eq!(transport_mode_label("taxi"), "Ô tô / Taxi");
         assert_eq!(transport_mode_label("bus"), "Xe khách / Bus");
@@ -3803,6 +3978,111 @@ mod tests {
         assert_eq!(transport_mode_label("cano"), "Tàu / Cano");
         assert_eq!(transport_mode_label("bicycle"), "Xe đạp");
         assert_eq!(transport_mode_label("cable-car"), "cable-car");
+    }
+
+    #[test]
+    fn test_trip_status_and_visibility_labels() {
+        assert_eq!(trip_status_label("planning"), "Đang lên kế hoạch");
+        assert_eq!(trip_status_label("ongoing"), "Đang đi");
+        assert_eq!(trip_status_label("done"), "Đã hoàn thành");
+        assert_eq!(trip_status_label("completed"), "Đã hoàn thành");
+
+        assert_eq!(trip_visibility_label("public"), "Công khai");
+        assert_eq!(trip_visibility_label("link"), "Có liên kết");
+        assert_eq!(trip_visibility_label("unlisted"), "Có liên kết");
+        assert_eq!(trip_visibility_label("members"), "Chỉ thành viên");
+        assert_eq!(trip_visibility_label("private"), "Riêng tư");
+    }
+
+    #[test]
+    fn test_build_trip_editor_json_escapes_script_close() {
+        let trip = TripCard {
+            id: "trip-1".to_string(),
+            name: "Đà Lạt </script><script>alert(1)</script>".to_string(),
+            departure: "TP.HCM".to_string(),
+            start_date: "2026-12-20".to_string(),
+            status: "done".to_string(),
+            status_label: trip_status_label("done"),
+            visibility: "link".to_string(),
+            visibility_label: trip_visibility_label("link"),
+            owner_name: "Minh".to_string(),
+            day_count: 1,
+            stop_count: 1,
+            budget: 3_500_000,
+            budget_formatted: format_vnd(3_500_000),
+            cover_url: String::new(),
+        };
+        let stop = StopItem {
+            id: "stop-1".to_string(),
+            version: 2,
+            order: 1,
+            name: "Đồi chè Cầu Đất".to_string(),
+            place_id: "sys-place-dl-cau-dat".to_string(),
+            thumb_url: String::new(),
+            hero_url: String::new(),
+            category: "check-in".to_string(),
+            category_label: category_label("check-in"),
+            start_time: "06:30".to_string(),
+            duration_min: 90,
+            duration_text: "1g 30p".to_string(),
+            note: "Mang áo ấm </script>".to_string(),
+            cost: 120_000,
+            cost_formatted: format_vnd(120_000),
+            status: "todo".to_string(),
+            status_label: "Dự kiến".to_string(),
+            transport_mode: "bike".to_string(),
+            transport_label: transport_mode_label("bike"),
+            photo_tips: "Chụp bình minh".to_string(),
+            trend_idea: "Timelapse mây".to_string(),
+            reference_url: String::new(),
+            personal_review: String::new(),
+            personal_rating: 0,
+            origin_name: String::new(),
+            origin_map_url: String::new(),
+            destination_name: String::new(),
+            map_url: "https://maps.google.com/?q=11.8,108.5".to_string(),
+            google_maps_url: "https://maps.google.com/?q=11.8,108.5".to_string(),
+            place_area: "Đà Lạt".to_string(),
+            place_description: String::new(),
+            place_note: String::new(),
+            place_price_range: String::new(),
+            place_best_time: String::new(),
+            has_geo: true,
+            lat: Some(11.8),
+            lng: Some(108.5),
+        };
+        let day = DaySection {
+            id: "day-1".to_string(),
+            day_index: 0,
+            color: "#0369a1".to_string(),
+            label: "Ngày 1".to_string(),
+            title: "Săn mây".to_string(),
+            date: "2026-12-20".to_string(),
+            stop_count: 1,
+            total_cost: 120_000,
+            total_cost_formatted: format_vnd(120_000),
+            total_duration_text: "1g 30p".to_string(),
+            stops: vec![stop],
+        };
+
+        let raw = build_trip_editor_json(&trip, &[day], true, true, true);
+        assert!(!raw.contains("</script>"));
+        assert!(raw.contains("<\\/script>"));
+
+        let parsed: serde_json::Value =
+            serde_json::from_str(&raw).expect("escaped editor json must remain valid JSON");
+        assert_eq!(parsed["trip"]["id"], "trip-1");
+        assert_eq!(parsed["trip"]["hideCostsInShare"], true);
+        assert_eq!(parsed["canEdit"], true);
+        assert_eq!(parsed["canManage"], true);
+        assert_eq!(parsed["days"][0]["id"], "day-1");
+        assert_eq!(parsed["days"][0]["date"], "2026-12-20");
+        assert_eq!(parsed["days"][0]["stops"][0]["category"], "check-in");
+        assert_eq!(parsed["days"][0]["stops"][0]["transportMode"], "bike");
+        assert_eq!(
+            parsed["days"][0]["stops"][0]["transportLabel"],
+            "Xe máy / Xe đạp"
+        );
     }
 
     #[test]

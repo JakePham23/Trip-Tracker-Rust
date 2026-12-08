@@ -1,79 +1,1269 @@
 {% extends "web/base.html" %}
 {% block title %}Chỉnh sửa {{ trip.name }} — TripTracker{% endblock %}
+{% block head %}
+<style>
+  .tt-editor-main-col { min-width: 0; }
+  .tt-editor-map-col { min-width: 0; }
+  @media (min-width: 1024px) {
+    .tt-editor-grid.has-map .tt-map-canvas { height: 520px; }
+  }
+  .tt-editor-add-day {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 10px;
+    padding: 12px;
+    border-radius: 12px;
+    background: var(--surface-muted);
+    border: 1px solid var(--border);
+  }
+  @media (min-width: 640px) {
+    .tt-editor-add-day {
+      grid-template-columns: minmax(110px, 0.85fr) minmax(0, 1.5fr) minmax(135px, 0.9fr) auto;
+      align-items: end;
+    }
+  }
+  .tt-editor-day-head {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 8px;
+    padding-bottom: 10px;
+    border-bottom: 1px solid var(--border);
+  }
+  @media (min-width: 640px) {
+    .tt-editor-day-head {
+      grid-template-columns: minmax(105px, 0.75fr) minmax(0, 1.5fr) minmax(135px, 0.9fr) auto;
+      align-items: center;
+    }
+  }
+  .tt-editor-input-sm {
+    min-height: 38px;
+    padding: 6px 10px;
+    font-size: 0.88rem;
+  }
+  .tt-editor-stop-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.8rem;
+    color: var(--text-muted);
+  }
+  .tt-editor-stop-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    margin-top: 6px;
+  }
+  .tt-editor-move-select {
+    width: auto;
+    min-width: 120px;
+    max-width: 170px;
+    min-height: 36px;
+    padding: 4px 8px;
+    font-size: 0.8rem;
+  }
+  .tt-shift-input {
+    width: 82px;
+    min-height: 36px;
+    padding: 4px 8px;
+    font-size: 0.84rem;
+  }
+</style>
+{% endblock %}
 {% block content %}
-<div style="margin-bottom:12px;"><a href="/trips/{{ trip.id }}">← Quay lại {{ trip.name }}</a></div>
-<section class="tt-card" style="max-width:680px;margin:0 auto;">
-  <h1 class="tt-h1">Chỉnh sửa chuyến đi</h1>
-  <form onsubmit="return saveTrip(event)">
-    <div class="tt-field">
-      <label class="tt-label" for="name">Tên chuyến đi</label>
-      <input class="tt-input" id="name" value="{{ trip.name }}" required>
-    </div>
-    <div class="tt-grid-2">
-      <div class="tt-field">
-        <label class="tt-label" for="departure">Điểm xuất phát</label>
-        <input class="tt-input" id="departure" value="{{ trip.departure }}">
-      </div>
-      <div class="tt-field">
-        <label class="tt-label" for="startDate">Ngày khởi hành</label>
-        <input class="tt-input" id="startDate" type="date" value="{{ trip.start_date }}">
-      </div>
-      <div class="tt-field">
-        <label class="tt-label" for="budget">Ngân sách (VNĐ)</label>
-        <input class="tt-input" id="budget" type="number" value="{{ trip.budget }}">
-      </div>
-      <div class="tt-field">
-        <label class="tt-label" for="visibility">Hiển thị</label>
-        <select class="tt-select" id="visibility">
-          <option value="private" {% if trip.visibility == "private" %}selected{% endif %}>Riêng tư</option>
-          <option value="public" {% if trip.visibility == "public" %}selected{% endif %}>Công khai</option>
-        </select>
-      </div>
-    </div>
-    <div class="tt-between">
-      <button class="tt-btn tt-btn-primary" type="submit">Lưu thay đổi</button>
-      <button class="tt-btn tt-btn-danger" type="button" onclick="deleteTrip()">Xóa chuyến đi</button>
-    </div>
-  </form>
-</section>
+<div class="tt-between" style="margin-bottom:14px;">
+  <a href="/trips/{{ trip.id }}" style="font-weight:600;">← Quay lại <span id="tt-back-trip-name">{{ trip.name }}</span></a>
+  <a class="tt-btn tt-btn-outline tt-btn-sm" href="/trips/{{ trip.id }}">Xem lịch trình</a>
+</div>
 
-{% if has_map %}
-<section class="tt-map-box" data-tt-trip-map style="max-width:680px;margin:16px auto 0;">
-  <script type="application/json" class="tt-map-data">{{ map_json|safe }}</script>
+{% if !can_edit %}
+<section class="tt-card" style="max-width:640px;margin:0 auto;">
+  <div><span class="tt-badge">Chỉ xem</span></div>
+  <h1 class="tt-h1" style="font-size:1.35rem;margin:0;">Bạn chưa có quyền chỉnh sửa chuyến đi này</h1>
+  <p class="tt-muted" style="margin:0;">
+    Chỉ chủ chuyến đi hoặc thành viên được cấp quyền chỉnh sửa mới có thể thay đổi thông tin và lịch trình.
+    Hãy liên hệ chủ chuyến đi nếu bạn cần được cấp quyền.
+  </p>
+  <div class="tt-row" style="margin-top:6px;">
+    <a class="tt-btn tt-btn-primary" href="/trips/{{ trip.id }}">← Quay lại xem lịch trình</a>
+    <a class="tt-btn tt-btn-outline" href="/trips">Danh sách chuyến đi</a>
+  </div>
 </section>
+{% else %}
+<div class="tt-editor-grid {% if has_map %}has-map{% endif %}">
+  <div class="tt-editor-main-col tt-stack">
+    <section class="tt-card">
+      <div class="tt-between">
+        <h1 class="tt-h1" style="font-size:1.35rem;margin:0;">Thông tin chuyến đi</h1>
+        <span class="tt-badge tt-badge-primary" id="tt-trip-status-badge">{{ trip.status_label }}</span>
+      </div>
+      <form id="tt-trip-info-form" onsubmit="return saveTripInfo(event)">
+        <div class="tt-field">
+          <label class="tt-label" for="tt-trip-name">Tên chuyến đi</label>
+          <input class="tt-input" id="tt-trip-name" value="{{ trip.name }}" maxlength="160" required>
+        </div>
+        <div class="tt-grid-2">
+          <div class="tt-field">
+            <label class="tt-label" for="tt-trip-departure">Điểm xuất phát</label>
+            <input class="tt-input" id="tt-trip-departure" value="{{ trip.departure }}" placeholder="VD: TP. Hồ Chí Minh, Hà Nội...">
+          </div>
+          <div class="tt-field">
+            <label class="tt-label" for="tt-trip-start-date">Ngày khởi hành</label>
+            <input class="tt-input" id="tt-trip-start-date" type="date" value="{{ trip.start_date }}">
+          </div>
+          <div class="tt-field">
+            <label class="tt-label" for="tt-trip-budget">Ngân sách dự kiến (VNĐ)</label>
+            <input class="tt-input" id="tt-trip-budget" type="number" min="0" step="1000" value="{{ trip.budget }}">
+          </div>
+          <div class="tt-field">
+            <label class="tt-label" for="tt-trip-status">Trạng thái chuyến đi</label>
+            <select class="tt-select" id="tt-trip-status">
+              <option value="planning" {% if trip.status == "planning" %}selected{% endif %}>Đang lên kế hoạch</option>
+              <option value="ongoing" {% if trip.status == "ongoing" %}selected{% endif %}>Đang đi</option>
+              <option value="done" {% if trip.status == "done" || trip.status == "completed" %}selected{% endif %}>Đã hoàn thành</option>
+            </select>
+          </div>
+        </div>
+
+        {% if can_manage %}
+        <div class="tt-grid-2" style="align-items:center;">
+          <div class="tt-field">
+            <label class="tt-label" for="tt-trip-visibility">Quyền hiển thị</label>
+            <select class="tt-select" id="tt-trip-visibility">
+              <option value="private" {% if trip.visibility == "private" %}selected{% endif %}>Riêng tư</option>
+              <option value="members" {% if trip.visibility == "members" %}selected{% endif %}>Chỉ thành viên</option>
+              <option value="link" {% if trip.visibility == "link" || trip.visibility == "unlisted" %}selected{% endif %}>Có liên kết</option>
+              <option value="public" {% if trip.visibility == "public" %}selected{% endif %}>Công khai</option>
+            </select>
+          </div>
+          <div class="tt-field">
+            <span class="tt-label">Tùy chọn chia sẻ</span>
+            <label class="tt-check-row" for="tt-trip-hide-costs">
+              <input type="checkbox" id="tt-trip-hide-costs" {% if hide_costs_in_share %}checked{% endif %}>
+              <span>Ẩn chi phí khi chia sẻ</span>
+            </label>
+          </div>
+        </div>
+        {% else %}
+        <div class="tt-row" style="margin-bottom:14px;padding:10px 12px;border-radius:10px;background:var(--surface-muted);border:1px solid var(--border);">
+          <span style="font-size:0.86rem;font-weight:600;">Quyền hiển thị:</span>
+          <span class="tt-badge">{{ trip.visibility_label }}</span>
+          {% if hide_costs_in_share %}
+          <span class="tt-badge">Ẩn chi phí khi chia sẻ</span>
+          {% endif %}
+          <span class="tt-muted" style="font-size:0.8rem;">(Chỉ chủ chuyến đi mới thay đổi được quyền hiển thị)</span>
+        </div>
+        {% endif %}
+
+        <div class="tt-between">
+          <button class="tt-btn tt-btn-primary" type="submit" id="tt-save-trip-btn">Lưu thông tin chuyến đi</button>
+          {% if can_manage %}
+          <button class="tt-btn tt-btn-danger tt-btn-sm" type="button" onclick="deleteTrip()">Xóa chuyến đi</button>
+          {% endif %}
+        </div>
+      </form>
+    </section>
+
+    <section class="tt-card">
+      <div class="tt-between">
+        <div>
+          <h2 class="tt-h2" style="margin:0;">Quản lý Ngày &amp; Điểm dừng</h2>
+          <p class="tt-muted" style="margin:4px 0 0;font-size:0.86rem;" id="tt-itinerary-summary">Đang tải lịch trình...</p>
+        </div>
+        <button type="button" class="tt-btn tt-btn-outline tt-btn-sm" onclick="reloadItinerary(true)">Làm mới</button>
+      </div>
+
+      <form class="tt-editor-add-day" id="tt-add-day-form" onsubmit="return handleAddDay(event)">
+        <div>
+          <label class="tt-label" for="tt-new-day-label" style="font-size:0.8rem;">Nhãn ngày</label>
+          <input class="tt-input tt-editor-input-sm" id="tt-new-day-label" placeholder="VD: Ngày 1" maxlength="60" required>
+        </div>
+        <div>
+          <label class="tt-label" for="tt-new-day-title" style="font-size:0.8rem;">Chủ đề ngày (tùy chọn)</label>
+          <input class="tt-input tt-editor-input-sm" id="tt-new-day-title" placeholder="VD: Khám phá biển &amp; ẩm thực" maxlength="160">
+        </div>
+        <div>
+          <label class="tt-label" for="tt-new-day-date" style="font-size:0.8rem;">Ngày lịch (tùy chọn)</label>
+          <input class="tt-input tt-editor-input-sm" id="tt-new-day-date" type="date">
+        </div>
+        <button type="submit" class="tt-btn tt-btn-primary tt-btn-sm" id="tt-add-day-btn">+ Thêm ngày</button>
+      </form>
+
+      <div id="tt-days-container" class="tt-stack"></div>
+    </section>
+  </div>
+
+  {% if has_map %}
+  <aside class="tt-editor-map-col">
+    <section class="tt-map-box" data-tt-trip-map>
+      <script type="application/json" class="tt-map-data">{{ map_json|safe }}</script>
+    </section>
+  </aside>
+  {% endif %}
+</div>
+
+<div id="tt-add-stop-modal" class="tt-modal-backdrop" aria-hidden="true">
+  <div class="tt-modal-dialog" role="dialog" aria-modal="true" aria-labelledby="tt-add-stop-title">
+    <div class="tt-modal-head">
+      <div>
+        <h2 class="tt-h3" id="tt-add-stop-title" style="margin:0;">Thêm điểm dừng</h2>
+        <div class="tt-muted" id="tt-add-stop-day-sub" style="font-size:0.8rem;"></div>
+      </div>
+      <button type="button" class="tt-icon-btn" onclick="closeAddStopModal()" aria-label="Đóng">✕</button>
+    </div>
+    <div class="tt-modal-tabs" role="tablist">
+      <button type="button" class="tt-modal-tab active" data-add-tab="library" onclick="switchAddStopTab('library')">Thư viện địa điểm</button>
+      <button type="button" class="tt-modal-tab" data-add-tab="custom" onclick="switchAddStopTab('custom')">Điểm tùy chỉnh</button>
+    </div>
+    <div class="tt-modal-body">
+      <div id="tt-add-tab-library" class="tt-stack">
+        <div class="tt-row">
+          <input class="tt-input tt-editor-input-sm" style="flex:1;min-width:180px;" type="search" id="tt-place-search-q" placeholder="Tìm địa điểm (nhập từ 2 ký tự trở lên)...">
+          <select class="tt-select tt-editor-input-sm" style="width:auto;min-width:165px;" id="tt-place-search-cat">
+            <option value="">Tất cả loại hình</option>
+            <option value="check-in">Chụp hình &amp; Check-in</option>
+            <option value="an-uong">Ăn uống &amp; Đặc sản</option>
+            <option value="cafe">Cà phê &amp; View biển</option>
+            <option value="hoat-dong">Hoạt động &amp; Trải nghiệm</option>
+            <option value="binh-minh-hoang-hon">Bình minh &amp; Hoàng hôn</option>
+            <option value="luu-tru">Lưu trú</option>
+            <option value="di-chuyen">Di chuyển</option>
+          </select>
+        </div>
+
+        <div id="tt-place-picker-status" class="tt-muted" style="font-size:0.82rem;"></div>
+        <div id="tt-place-picker-list" class="tt-place-picker-list"></div>
+
+        <form id="tt-add-lib-form" class="tt-note-card" onsubmit="return submitAddLibraryStop(event)">
+          <div class="tt-between">
+            <strong id="tt-selected-place-label">Chưa chọn địa điểm nào</strong>
+            <span class="tt-badge" id="tt-selected-place-meta" style="display:none;"></span>
+          </div>
+          <div class="tt-grid-2">
+            <div class="tt-field" style="margin-bottom:0;">
+              <label class="tt-label" for="tt-lib-start-time">Giờ bắt đầu (HH:mm)</label>
+              <input class="tt-input tt-editor-input-sm" id="tt-lib-start-time" type="time" value="09:00" required>
+            </div>
+            <div class="tt-field" style="margin-bottom:0;">
+              <label class="tt-label" for="tt-lib-duration">Thời lượng (phút)</label>
+              <input class="tt-input tt-editor-input-sm" id="tt-lib-duration" type="number" min="5" max="1440" value="60" required>
+            </div>
+            <div class="tt-field" style="margin-bottom:0;">
+              <label class="tt-label" for="tt-lib-cost">Chi phí dự kiến (VNĐ)</label>
+              <input class="tt-input tt-editor-input-sm" id="tt-lib-cost" type="number" min="0" step="1000" value="0">
+            </div>
+            <div class="tt-field" style="margin-bottom:0;">
+              <label class="tt-label" for="tt-lib-transport">Phương tiện di chuyển</label>
+              <select class="tt-select tt-editor-input-sm" id="tt-lib-transport">
+                <option value="">Không chọn</option>
+                <option value="walk">Đi bộ</option>
+                <option value="bike">Xe máy / Xe đạp</option>
+                <option value="car">Ô tô</option>
+                <option value="taxi">Taxi / Grab</option>
+                <option value="bus">Xe khách / Bus</option>
+                <option value="train">Tàu hỏa</option>
+                <option value="flight">Máy bay</option>
+                <option value="boat">Tàu / Cano</option>
+              </select>
+            </div>
+          </div>
+          <div class="tt-field" style="margin-bottom:0;">
+            <label class="tt-label" for="tt-lib-note">Ghi chú</label>
+            <textarea class="tt-textarea" style="min-height:68px;" id="tt-lib-note" placeholder="Ghi chú giờ mở cửa, đặt bàn, vé vào cổng..."></textarea>
+          </div>
+          <div class="tt-row" style="justify-content:flex-end;">
+            <button type="button" class="tt-btn tt-btn-outline tt-btn-sm" onclick="closeAddStopModal()">Hủy</button>
+            <button type="submit" class="tt-btn tt-btn-primary tt-btn-sm" id="tt-lib-submit-btn">Thêm vào lịch trình</button>
+          </div>
+        </form>
+      </div>
+
+      <form id="tt-add-tab-custom" class="tt-stack" style="display:none;" onsubmit="return submitAddCustomStop(event)">
+        <div class="tt-field" style="margin-bottom:0;">
+          <label class="tt-label" for="tt-cus-name">Tên điểm dừng</label>
+          <input class="tt-input tt-editor-input-sm" id="tt-cus-name" placeholder="VD: Ăn sáng phở bò, Check-in homestay..." maxlength="160" required>
+        </div>
+        <div class="tt-grid-2">
+          <div class="tt-field" style="margin-bottom:0;">
+            <label class="tt-label" for="tt-cus-start-time">Giờ bắt đầu (HH:mm)</label>
+            <input class="tt-input tt-editor-input-sm" id="tt-cus-start-time" type="time" value="09:00" required>
+          </div>
+          <div class="tt-field" style="margin-bottom:0;">
+            <label class="tt-label" for="tt-cus-duration">Thời lượng (phút)</label>
+            <input class="tt-input tt-editor-input-sm" id="tt-cus-duration" type="number" min="5" max="1440" value="60" required>
+          </div>
+          <div class="tt-field" style="margin-bottom:0;">
+            <label class="tt-label" for="tt-cus-cost">Chi phí dự kiến (VNĐ)</label>
+            <input class="tt-input tt-editor-input-sm" id="tt-cus-cost" type="number" min="0" step="1000" value="0">
+          </div>
+          <div class="tt-field" style="margin-bottom:0;">
+            <label class="tt-label" for="tt-cus-category">Loại hình</label>
+            <select class="tt-select tt-editor-input-sm" id="tt-cus-category">
+              <option value="check-in">Chụp hình &amp; Check-in</option>
+              <option value="an-uong">Ăn uống &amp; Đặc sản</option>
+              <option value="cafe">Cà phê &amp; View biển</option>
+              <option value="hoat-dong">Hoạt động &amp; Trải nghiệm</option>
+              <option value="di-chuyen">Di chuyển</option>
+              <option value="luu-tru">Lưu trú</option>
+              <option value="binh-minh-hoang-hon">Bình minh &amp; Hoàng hôn</option>
+            </select>
+          </div>
+          <div class="tt-field" style="margin-bottom:0;">
+            <label class="tt-label" for="tt-cus-transport">Phương tiện di chuyển</label>
+            <select class="tt-select tt-editor-input-sm" id="tt-cus-transport">
+              <option value="">Không chọn</option>
+              <option value="walk">Đi bộ</option>
+              <option value="bike">Xe máy / Xe đạp</option>
+              <option value="car">Ô tô</option>
+              <option value="taxi">Taxi / Grab</option>
+              <option value="bus">Xe khách / Bus</option>
+              <option value="train">Tàu hỏa</option>
+              <option value="flight">Máy bay</option>
+              <option value="boat">Tàu / Cano</option>
+            </select>
+          </div>
+          <div class="tt-field" style="margin-bottom:0;">
+            <label class="tt-label" for="tt-cus-map-url">Liên kết bản đồ (https://...)</label>
+            <input class="tt-input tt-editor-input-sm" id="tt-cus-map-url" type="url" placeholder="https://maps.google.com/...">
+          </div>
+        </div>
+        <div class="tt-field" style="margin-bottom:0;">
+          <label class="tt-label" for="tt-cus-note">Ghi chú</label>
+          <textarea class="tt-textarea" style="min-height:76px;" id="tt-cus-note" placeholder="Ghi chú chi tiết cho điểm dừng này..."></textarea>
+        </div>
+        <div class="tt-row" style="justify-content:flex-end;">
+          <button type="button" class="tt-btn tt-btn-outline tt-btn-sm" onclick="closeAddStopModal()">Hủy</button>
+          <button type="submit" class="tt-btn tt-btn-primary tt-btn-sm" id="tt-cus-submit-btn">Thêm điểm tùy chỉnh</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
+<div id="tt-edit-stop-modal" class="tt-modal-backdrop" aria-hidden="true">
+  <div class="tt-modal-dialog" role="dialog" aria-modal="true" aria-labelledby="tt-edit-stop-title">
+    <div class="tt-modal-head">
+      <h2 class="tt-h3" id="tt-edit-stop-title" style="margin:0;">Chỉnh sửa điểm dừng</h2>
+      <button type="button" class="tt-icon-btn" onclick="closeEditStopModal()" aria-label="Đóng">✕</button>
+    </div>
+    <div class="tt-modal-body">
+      <form id="tt-edit-stop-form" class="tt-stack" onsubmit="return submitEditStop(event)">
+        <div class="tt-field" style="margin-bottom:0;">
+          <label class="tt-label" for="tt-es-name">Tên điểm dừng</label>
+          <input class="tt-input tt-editor-input-sm" id="tt-es-name" maxlength="160" required>
+        </div>
+        <div class="tt-grid-2">
+          <div class="tt-field" style="margin-bottom:0;">
+            <label class="tt-label" for="tt-es-start-time">Giờ bắt đầu (HH:mm)</label>
+            <input class="tt-input tt-editor-input-sm" id="tt-es-start-time" type="time" required>
+          </div>
+          <div class="tt-field" style="margin-bottom:0;">
+            <label class="tt-label" for="tt-es-duration">Thời lượng (phút)</label>
+            <input class="tt-input tt-editor-input-sm" id="tt-es-duration" type="number" min="5" max="1440" required>
+          </div>
+          <div class="tt-field" style="margin-bottom:0;">
+            <label class="tt-label" for="tt-es-cost">Chi phí (VNĐ)</label>
+            <input class="tt-input tt-editor-input-sm" id="tt-es-cost" type="number" min="0" step="1000">
+          </div>
+          <div class="tt-field" style="margin-bottom:0;">
+            <label class="tt-label" for="tt-es-status">Trạng thái</label>
+            <select class="tt-select tt-editor-input-sm" id="tt-es-status">
+              <option value="todo">Dự kiến</option>
+              <option value="done">Đã đi</option>
+              <option value="skipped">Bỏ qua</option>
+            </select>
+          </div>
+          <div class="tt-field" style="margin-bottom:0;">
+            <label class="tt-label" for="tt-es-category">Loại hình</label>
+            <select class="tt-select tt-editor-input-sm" id="tt-es-category">
+              <option value="an-uong">Ăn uống &amp; Đặc sản</option>
+              <option value="cafe">Cà phê &amp; View biển</option>
+              <option value="check-in">Chụp hình &amp; Check-in</option>
+              <option value="hoat-dong">Hoạt động &amp; Trải nghiệm</option>
+              <option value="di-chuyen">Di chuyển</option>
+              <option value="luu-tru">Lưu trú</option>
+              <option value="binh-minh-hoang-hon">Bình minh &amp; Hoàng hôn</option>
+            </select>
+          </div>
+          <div class="tt-field" style="margin-bottom:0;">
+            <label class="tt-label" for="tt-es-transport">Phương tiện di chuyển</label>
+            <select class="tt-select tt-editor-input-sm" id="tt-es-transport">
+              <option value="">Không chọn</option>
+              <option value="walk">Đi bộ</option>
+              <option value="bike">Xe máy / Xe đạp</option>
+              <option value="car">Ô tô</option>
+              <option value="taxi">Taxi / Grab</option>
+              <option value="bus">Xe khách / Bus</option>
+              <option value="train">Tàu hỏa</option>
+              <option value="flight">Máy bay</option>
+              <option value="boat">Tàu / Cano</option>
+            </select>
+          </div>
+        </div>
+        <div class="tt-field" style="margin-bottom:0;">
+          <label class="tt-label" for="tt-es-map-url">Liên kết bản đồ (https://...)</label>
+          <input class="tt-input tt-editor-input-sm" id="tt-es-map-url" type="url" placeholder="https://maps.google.com/...">
+        </div>
+        <div class="tt-field" style="margin-bottom:0;">
+          <label class="tt-label" for="tt-es-note">Ghi chú lịch trình</label>
+          <textarea class="tt-textarea" style="min-height:76px;" id="tt-es-note"></textarea>
+        </div>
+        <div class="tt-grid-2">
+          <div class="tt-field" style="margin-bottom:0;">
+            <label class="tt-label" for="tt-es-photo-tips">Mẹo chụp ảnh</label>
+            <input class="tt-input tt-editor-input-sm" id="tt-es-photo-tips" placeholder="Góc máy, giờ nắng đẹp...">
+          </div>
+          <div class="tt-field" style="margin-bottom:0;">
+            <label class="tt-label" for="tt-es-trend-idea">Ý tưởng trend / video</label>
+            <input class="tt-input tt-editor-input-sm" id="tt-es-trend-idea" placeholder="Transition, nhạc nền, góc quay...">
+          </div>
+        </div>
+        <div class="tt-row" style="justify-content:flex-end;">
+          <button type="button" class="tt-btn tt-btn-outline tt-btn-sm" onclick="closeEditStopModal()">Hủy</button>
+          <button type="submit" class="tt-btn tt-btn-primary tt-btn-sm" id="tt-es-submit-btn">Lưu điểm dừng</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+{% endif %}
+{% if can_edit %}
+<script type="application/json" id="tt-editor-data">{{ editor_json|safe }}</script>
 {% endif %}
 {% endblock %}
+
 {% block scripts %}
+{% if can_edit %}
 <script>
-  async function saveTrip(e) {
-    e.preventDefault();
-    try {
-      await ttApi('/api/trips/{{ trip.id }}', {
-        method: 'PATCH',
-        body: {
-          name: document.getElementById('name').value,
-          departure: document.getElementById('departure').value,
-          startDate: document.getElementById('startDate').value,
-          budget: parseInt(document.getElementById('budget').value || '0', 10),
-          visibility: document.getElementById('visibility').value
-        }
+  (function () {
+    var editorState = {
+      trip: { id: '{{ trip.id }}', name: '', departure: '', startDate: '', budget: 0, status: 'planning', visibility: 'private', hideCostsInShare: false },
+      canManage: false,
+      days: []
+    };
+
+    var addModalState = {
+      open: false,
+      dayId: '',
+      tab: 'library',
+      selectedPlace: null,
+      places: [],
+      searchTimer: null
+    };
+
+    var editModalState = {
+      open: false,
+      stopId: '',
+      version: 1
+    };
+
+    var CATEGORY_LABELS = {
+      'an-uong': 'Ăn uống & Đặc sản',
+      'cafe': 'Cà phê & View biển',
+      'check-in': 'Chụp hình & Check-in',
+      'hoat-dong': 'Hoạt động & Trải nghiệm',
+      'di-chuyen': 'Di chuyển',
+      'luu-tru': 'Lưu trú',
+      'binh-minh-hoang-hon': 'Bình minh & Hoàng hôn'
+    };
+
+    var TRANSPORT_LABELS = {
+      'walk': 'Đi bộ',
+      'bike': 'Xe máy / Xe đạp',
+      'car': 'Ô tô',
+      'taxi': 'Taxi / Grab',
+      'bus': 'Xe khách / Bus',
+      'train': 'Tàu hỏa',
+      'flight': 'Máy bay',
+      'boat': 'Tàu / Cano'
+    };
+
+    var STATUS_LABELS = {
+      'todo': 'Dự kiến',
+      'done': 'Đã đi',
+      'skipped': 'Bỏ qua'
+    };
+
+    var TRIP_STATUS_LABELS = {
+      'planning': 'Đang lên kế hoạch',
+      'ongoing': 'Đang đi',
+      'done': 'Đã hoàn thành'
+    };
+
+    function normalizeStopCategory(raw) {
+      var c = String(raw || '').trim();
+      if (CATEGORY_LABELS[c]) return c;
+      if (c === 'food') return 'an-uong';
+      if (c === 'ca-phe') return 'cafe';
+      if (c === 'chup-hinh' || c === 'visit' || c === 'photo' || c === 'shop') return 'check-in';
+      if (c === 'night') return 'hoat-dong';
+      if (c === 'transport' || c === 'move') return 'di-chuyen';
+      if (c === 'stay' || c === 'lodging') return 'luu-tru';
+      if (c === 'binh-minh') return 'binh-minh-hoang-hon';
+      return 'check-in';
+    }
+
+    function formatVnd(n) {
+      var val = Number(n || 0);
+      if (!isFinite(val) || val <= 0) return 'Miễn phí';
+      return Math.round(val).toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.') + ' ₫';
+    }
+
+    function formatDuration(min) {
+      var m = Number(min || 0);
+      if (!isFinite(m) || m <= 0) return '';
+      if (m < 60) return m + ' phút';
+      var h = Math.floor(m / 60);
+      var r = m % 60;
+      return r === 0 ? (h + ' giờ') : (h + 'g ' + r + 'p');
+    }
+
+    function ttEditorApi(url, options) {
+      return ttApi(url, options);
+    }
+
+    function initStateFromDom() {
+      var el = document.getElementById('tt-editor-data');
+      if (el) {
+        try {
+          var parsed = JSON.parse(el.textContent || '{}');
+          if (parsed && parsed.trip) editorState.trip = parsed.trip;
+          if (typeof parsed.canManage === 'boolean') editorState.canManage = parsed.canManage;
+          if (Array.isArray(parsed.days)) editorState.days = parsed.days;
+        } catch (_) {}
+      }
+      syncNewDayDefaultLabel();
+      renderDays();
+    }
+
+    function syncNewDayDefaultLabel() {
+      var lbl = document.getElementById('tt-new-day-label');
+      if (lbl && (!lbl.value || /^Ngày\s+\d+$/.test(lbl.value.trim()))) {
+        lbl.value = 'Ngày ' + (editorState.days.length + 1);
+      }
+    }
+
+    function mapApiTripDays(apiDays) {
+      if (!Array.isArray(apiDays)) return [];
+      return apiDays.map(function (d, dIdx) {
+        var rawStops = Array.isArray(d.stops) ? d.stops : [];
+        return {
+          id: d.id || '',
+          dayIndex: dIdx,
+          color: typeof ttDayColor === 'function' ? ttDayColor(dIdx) : '#0369a1',
+          label: d.label || ('Ngày ' + (dIdx + 1)),
+          title: d.title || '',
+          date: d.date || '',
+          stops: rawStops.map(function (s, sIdx) {
+            var placeName = (s.place && s.place.name) ? s.place.name : '';
+            var name = s.customName || placeName || 'Điểm dừng';
+            var rawCat = s.category || (s.place && s.place.category) || '';
+            var normCat = normalizeStopCategory(rawCat);
+            var tMode = s.transportMode || '';
+            return {
+              id: s.id || '',
+              version: Number(s.version || 1),
+              order: sIdx + 1,
+              name: name,
+              placeId: s.placeId || '',
+              category: normCat,
+              categoryLabel: CATEGORY_LABELS[normCat] || 'Tham quan',
+              startTime: s.startTime || '09:00',
+              durationMin: Number(s.durationMin || 60),
+              cost: Number(s.cost || 0),
+              status: s.status || 'todo',
+              transportMode: tMode,
+              transportLabel: TRANSPORT_LABELS[tMode] || tMode,
+              note: s.note || '',
+              mapUrl: s.mapUrl || '',
+              photoTips: s.photoTips || '',
+              trendIdea: s.trendIdea || ''
+            };
+          })
+        };
       });
-      ttToast('Đã lưu thay đổi!');
-      setTimeout(function () { window.location.href = '/trips/{{ trip.id }}'; }, 600);
-    } catch (err) {
-      ttToast(err.message, true);
     }
-    return false;
-  }
-  async function deleteTrip() {
-    if (!confirm('Bạn có chắc muốn xóa chuyến đi này?')) return;
-    try {
-      await ttApi('/api/trips/{{ trip.id }}', { method: 'DELETE' });
-      ttToast('Đã xóa chuyến đi');
-      window.location.href = '/trips';
-    } catch (err) {
-      ttToast(err.message, true);
+
+    window.reloadItinerary = async function (showToast) {
+      try {
+        var res = await ttEditorApi('/api/trips/' + encodeURIComponent(editorState.trip.id));
+        if (res && res.trip && Array.isArray(res.trip.days)) {
+          editorState.days = mapApiTripDays(res.trip.days);
+          syncNewDayDefaultLabel();
+          renderDays();
+          if (showToast) ttToast('Đã làm mới lịch trình');
+        }
+      } catch (err) {
+        ttToast(err.message, true);
+      }
+    };
+
+    function findStopById(stopId) {
+      for (var i = 0; i < editorState.days.length; i++) {
+        var stops = editorState.days[i].stops || [];
+        for (var j = 0; j < stops.length; j++) {
+          if (stops[j].id === stopId) {
+            return { day: editorState.days[i], dayIdx: i, stop: stops[j], stopIdx: j };
+          }
+        }
+      }
+      return null;
     }
-  }
+
+    function renderDays() {
+      var container = document.getElementById('tt-days-container');
+      var summaryEl = document.getElementById('tt-itinerary-summary');
+      if (!container) return;
+
+      var totalStops = 0;
+      var totalCost = 0;
+      editorState.days.forEach(function (d) {
+        var stops = d.stops || [];
+        totalStops += stops.length;
+        stops.forEach(function (s) { totalCost += Number(s.cost || 0); });
+      });
+
+      if (summaryEl) {
+        summaryEl.textContent = editorState.days.length + ' ngày, ' + totalStops + ' điểm dừng, tổng chi phí dự kiến ' + formatVnd(totalCost);
+      }
+
+      if (editorState.days.length === 0) {
+        container.innerHTML = '<div class="tt-alert">Chưa có ngày nào trong lịch trình. Hãy dùng thanh phía trên để thêm Ngày 1.</div>';
+        return;
+      }
+
+      var html = editorState.days.map(function (day, dIdx) {
+        var dayColor = day.color || (typeof ttDayColor === 'function' ? ttDayColor(dIdx) : '#0369a1');
+        var stops = Array.isArray(day.stops) ? day.stops : [];
+
+        var stopsHtml = '';
+        if (stops.length === 0) {
+          stopsHtml = '<p class="tt-muted" style="margin:6px 0;font-size:0.86rem;">Chưa có điểm dừng nào trong ngày này.</p>';
+        } else {
+          stopsHtml = stops.map(function (s, sIdx) {
+            var moveOptions = editorState.days.map(function (targetDay) {
+              var sel = targetDay.id === day.id ? ' selected' : '';
+              return '<option value="' + ttEsc(targetDay.id) + '"' + sel + '>' + ttEsc(targetDay.label) + '</option>';
+            }).join('');
+
+            var statusText = STATUS_LABELS[s.status] || 'Dự kiến';
+            var durText = formatDuration(s.durationMin);
+            var noteSnippet = s.note ? (s.note.length > 110 ? (s.note.slice(0, 110) + '...') : s.note) : '';
+            var catLabel = s.categoryLabel || CATEGORY_LABELS[normalizeStopCategory(s.category)] || '';
+            var trLabel = s.transportLabel || TRANSPORT_LABELS[s.transportMode] || '';
+
+            return (
+              '<div class="tt-editor-stop-row" data-stop-id="' + ttEsc(s.id) + '">' +
+                '<div class="tt-between" style="align-items:flex-start;gap:8px;">' +
+                  '<div class="tt-row" style="align-items:flex-start;gap:10px;min-width:0;flex:1;">' +
+                    '<span class="tt-stop-step" style="background:' + ttEsc(dayColor) + ';flex-shrink:0;">' + ttEsc(s.order || (sIdx + 1)) + '</span>' +
+                    '<div style="min-width:0;flex:1;">' +
+                      '<div style="font-weight:700;font-size:0.95rem;">' + ttEsc(s.name) + '</div>' +
+                      '<div class="tt-editor-stop-meta tt-tabular" style="margin-top:4px;">' +
+                        '<span class="tt-badge tt-badge-primary">' + ttEsc(s.startTime || '--:--') + (durText ? ' (' + ttEsc(durText) + ')' : '') + '</span>' +
+                        (catLabel ? '<span class="tt-badge">' + ttEsc(catLabel) + '</span>' : '') +
+                        (trLabel ? '<span class="tt-badge">' + ttEsc(trLabel) + '</span>' : '') +
+                        '<span class="tt-badge">' + ttEsc(formatVnd(s.cost)) + '</span>' +
+                        '<span class="tt-badge">' + ttEsc(statusText) + '</span>' +
+                      '</div>' +
+                      (noteSnippet ? '<p class="tt-muted tt-clamp-2" style="margin:6px 0 0;font-size:0.82rem;">' + ttEsc(noteSnippet) + '</p>' : '') +
+                    '</div>' +
+                  '</div>' +
+                '</div>' +
+                '<div class="tt-editor-stop-actions">' +
+                  '<button type="button" class="tt-btn tt-btn-outline tt-btn-sm" title="Di chuyển lên" aria-label="Di chuyển lên" onclick="reorderStop(\'' + ttEsc(day.id) + '\', \'' + ttEsc(s.id) + '\', -1)"' + (sIdx === 0 ? ' disabled' : '') + '>↑</button>' +
+                  '<button type="button" class="tt-btn tt-btn-outline tt-btn-sm" title="Di chuyển xuống" aria-label="Di chuyển xuống" onclick="reorderStop(\'' + ttEsc(day.id) + '\', \'' + ttEsc(s.id) + '\', 1)"' + (sIdx === stops.length - 1 ? ' disabled' : '') + '>↓</button>' +
+                  (editorState.days.length > 1
+                    ? '<select class="tt-select tt-editor-move-select" aria-label="Chuyển sang ngày khác" onchange="moveStopToDay(\'' + ttEsc(s.id) + '\', this.value, this)">' + moveOptions + '</select>'
+                    : '') +
+                  '<button type="button" class="tt-btn tt-btn-outline tt-btn-sm" onclick="openEditStopModal(\'' + ttEsc(s.id) + '\')">Sửa</button>' +
+                  '<button type="button" class="tt-btn tt-btn-danger tt-btn-sm" onclick="deleteStop(\'' + ttEsc(s.id) + '\')">Xóa</button>' +
+                '</div>' +
+              '</div>'
+            );
+          }).join('');
+        }
+
+        return (
+          '<article class="tt-editor-day-card" data-day-id="' + ttEsc(day.id) + '">' +
+            '<div class="tt-editor-day-head">' +
+              '<input class="tt-input tt-editor-input-sm" data-day-field="label" value="' + ttEsc(day.label) + '" placeholder="Nhãn ngày" maxlength="60">' +
+              '<input class="tt-input tt-editor-input-sm" data-day-field="title" value="' + ttEsc(day.title || '') + '" placeholder="Chủ đề ngày..." maxlength="160">' +
+              '<input class="tt-input tt-editor-input-sm" data-day-field="date" type="date" value="' + ttEsc(day.date || '') + '">' +
+              '<div class="tt-row" style="gap:6px;flex-wrap:nowrap;">' +
+                '<button type="button" class="tt-btn tt-btn-primary tt-btn-sm" onclick="saveDay(\'' + ttEsc(day.id) + '\', this)">Lưu ngày</button>' +
+                '<button type="button" class="tt-btn tt-btn-danger tt-btn-sm" onclick="deleteDay(\'' + ttEsc(day.id) + '\')">Xóa ngày</button>' +
+              '</div>' +
+            '</div>' +
+            '<div class="tt-shift-bar">' +
+              '<span style="font-size:0.8rem;font-weight:600;color:var(--text-muted);">Dời giờ cả ngày:</span>' +
+              '<button type="button" class="tt-btn tt-btn-outline tt-btn-sm" onclick="shiftDay(\'' + ttEsc(day.id) + '\', -30)">-30p</button>' +
+              '<button type="button" class="tt-btn tt-btn-outline tt-btn-sm" onclick="shiftDay(\'' + ttEsc(day.id) + '\', -15)">-15p</button>' +
+              '<button type="button" class="tt-btn tt-btn-outline tt-btn-sm" onclick="shiftDay(\'' + ttEsc(day.id) + '\', 15)">+15p</button>' +
+              '<button type="button" class="tt-btn tt-btn-outline tt-btn-sm" onclick="shiftDay(\'' + ttEsc(day.id) + '\', 30)">+30p</button>' +
+              '<button type="button" class="tt-btn tt-btn-outline tt-btn-sm" onclick="shiftDay(\'' + ttEsc(day.id) + '\', 60)">+60p</button>' +
+              '<input class="tt-input tt-shift-input" type="number" min="-360" max="360" value="30" data-shift-input="' + ttEsc(day.id) + '" aria-label="Số phút dời giờ">' +
+              '<button type="button" class="tt-btn tt-btn-outline tt-btn-sm" onclick="shiftDayCustom(\'' + ttEsc(day.id) + '\')">Dời giờ</button>' +
+            '</div>' +
+            '<div class="tt-stack" style="gap:8px;">' + stopsHtml + '</div>' +
+            '<div style="padding-top:6px;">' +
+              '<button type="button" class="tt-btn tt-btn-outline tt-btn-sm" onclick="openAddStopModal(\'' + ttEsc(day.id) + '\')">+ Thêm điểm dừng vào ' + ttEsc(day.label) + '</button>' +
+            '</div>' +
+          '</article>'
+        );
+      }).join('');
+
+      container.innerHTML = html;
+    }
+
+    window.saveTripInfo = async function (e) {
+      e.preventDefault();
+      var btn = document.getElementById('tt-save-trip-btn');
+      if (btn) btn.disabled = true;
+
+      var nameVal = (document.getElementById('tt-trip-name').value || '').trim();
+      var depVal = (document.getElementById('tt-trip-departure').value || '').trim();
+      var startVal = (document.getElementById('tt-trip-start-date').value || '').trim();
+      var budgetRaw = (document.getElementById('tt-trip-budget').value || '').trim();
+      var statusVal = document.getElementById('tt-trip-status').value;
+
+      var payload = {
+        name: nameVal,
+        departure: depVal || null,
+        startDate: startVal || null,
+        budget: budgetRaw === '' ? null : Math.max(0, parseInt(budgetRaw, 10) || 0),
+        status: statusVal
+      };
+
+      if (editorState.canManage) {
+        var visEl = document.getElementById('tt-trip-visibility');
+        var hideEl = document.getElementById('tt-trip-hide-costs');
+        if (visEl) payload.visibility = visEl.value;
+        if (hideEl) payload.hideCostsInShare = !!hideEl.checked;
+      }
+
+      try {
+        await ttEditorApi('/api/trips/' + encodeURIComponent(editorState.trip.id), {
+          method: 'PATCH',
+          body: payload
+        });
+        editorState.trip.name = nameVal;
+        editorState.trip.status = statusVal;
+        var backName = document.getElementById('tt-back-trip-name');
+        if (backName) backName.textContent = nameVal;
+        var statusBadge = document.getElementById('tt-trip-status-badge');
+        if (statusBadge) statusBadge.textContent = TRIP_STATUS_LABELS[statusVal] || statusVal;
+        ttToast('Đã lưu thông tin chuyến đi');
+      } catch (err) {
+        ttToast(err.message, true);
+      } finally {
+        if (btn) btn.disabled = false;
+      }
+      return false;
+    };
+
+    window.deleteTrip = async function () {
+      if (!confirm('Bạn có chắc chắn muốn xóa chuyến đi này? Hành động này không thể hoàn tác.')) return;
+      try {
+        await ttEditorApi('/api/trips/' + encodeURIComponent(editorState.trip.id), { method: 'DELETE' });
+        ttToast('Đã xóa chuyến đi');
+        window.location.href = '/trips';
+      } catch (err) {
+        ttToast(err.message, true);
+      }
+    };
+
+    window.handleAddDay = async function (e) {
+      e.preventDefault();
+      var btn = document.getElementById('tt-add-day-btn');
+      var labelEl = document.getElementById('tt-new-day-label');
+      var titleEl = document.getElementById('tt-new-day-title');
+      var dateEl = document.getElementById('tt-new-day-date');
+
+      var label = (labelEl.value || '').trim() || ('Ngày ' + (editorState.days.length + 1));
+      var title = (titleEl.value || '').trim();
+      var date = (dateEl.value || '').trim();
+
+      if (btn) btn.disabled = true;
+      try {
+        var body = { label: label, title: title };
+        if (date) body.date = date;
+        await ttEditorApi('/api/trips/' + encodeURIComponent(editorState.trip.id) + '/days', {
+          method: 'POST',
+          body: body
+        });
+        titleEl.value = '';
+        dateEl.value = '';
+        labelEl.value = '';
+        await reloadItinerary(false);
+        ttToast('Đã thêm ' + label);
+      } catch (err) {
+        ttToast(err.message, true);
+      } finally {
+        if (btn) btn.disabled = false;
+      }
+      return false;
+    };
+
+    window.saveDay = async function (dayId, btn) {
+      var card = document.querySelector('.tt-editor-day-card[data-day-id="' + dayId + '"]');
+      if (!card) return;
+      var label = (card.querySelector('[data-day-field="label"]').value || '').trim();
+      var title = (card.querySelector('[data-day-field="title"]').value || '').trim();
+      var date = (card.querySelector('[data-day-field="date"]').value || '').trim();
+      if (!label) {
+        ttToast('Vui lòng nhập nhãn ngày', true);
+        return;
+      }
+      if (btn) btn.disabled = true;
+      try {
+        await ttEditorApi('/api/trips/' + encodeURIComponent(editorState.trip.id) + '/days/' + encodeURIComponent(dayId), {
+          method: 'PATCH',
+          body: { label: label, title: title, date: date || null }
+        });
+        await reloadItinerary(false);
+        ttToast('Đã lưu thông tin ' + label);
+      } catch (err) {
+        ttToast(err.message, true);
+      } finally {
+        if (btn) btn.disabled = false;
+      }
+    };
+
+    window.deleteDay = async function (dayId) {
+      if (!confirm('Bạn có chắc muốn xóa ngày này cùng toàn bộ điểm dừng bên trong?')) return;
+      try {
+        await ttEditorApi('/api/trips/' + encodeURIComponent(editorState.trip.id) + '/days/' + encodeURIComponent(dayId), {
+          method: 'DELETE'
+        });
+        await reloadItinerary(false);
+        ttToast('Đã xóa ngày khỏi lịch trình');
+      } catch (err) {
+        ttToast(err.message, true);
+      }
+    };
+
+    window.shiftDay = async function (dayId, deltaMinutes) {
+      var delta = parseInt(deltaMinutes, 10);
+      if (isNaN(delta) || delta < -360 || delta > 360 || delta === 0) {
+        ttToast('Số phút dời giờ phải từ -360 đến 360 (khác 0)', true);
+        return;
+      }
+      try {
+        var res = await ttEditorApi('/api/trips/' + encodeURIComponent(editorState.trip.id) + '/days/' + encodeURIComponent(dayId) + '/shift', {
+          method: 'POST',
+          body: { deltaMinutes: delta }
+        });
+        await reloadItinerary(false);
+        var sign = delta > 0 ? '+' : '';
+        ttToast('Đã dời giờ ' + (res.updated || 0) + ' điểm dừng (' + sign + delta + ' phút)');
+      } catch (err) {
+        ttToast(err.message, true);
+      }
+    };
+
+    window.shiftDayCustom = function (dayId) {
+      var inp = document.querySelector('[data-shift-input="' + dayId + '"]');
+      if (!inp) return;
+      window.shiftDay(dayId, inp.value);
+    };
+
+    window.reorderStop = async function (dayId, stopId, dir) {
+      var day = editorState.days.find(function (d) { return d.id === dayId; });
+      if (!day || !Array.isArray(day.stops)) return;
+      var ids = day.stops.map(function (s) { return s.id; });
+      var idx = ids.indexOf(stopId);
+      var targetIdx = idx + dir;
+      if (idx < 0 || targetIdx < 0 || targetIdx >= ids.length) return;
+      var tmp = ids[idx];
+      ids[idx] = ids[targetIdx];
+      ids[targetIdx] = tmp;
+
+      try {
+        await ttEditorApi('/api/trips/' + encodeURIComponent(editorState.trip.id) + '/stops/reorder', {
+          method: 'POST',
+          body: { dayId: dayId, orderedStopIds: ids }
+        });
+        await reloadItinerary(false);
+        ttToast('Đã cập nhật thứ tự điểm dừng');
+      } catch (err) {
+        ttToast(err.message, true);
+      }
+    };
+
+    window.moveStopToDay = async function (stopId, targetDayId, selectEl) {
+      var found = findStopById(stopId);
+      if (!found || !targetDayId || targetDayId === found.day.id) return;
+      if (selectEl) selectEl.disabled = true;
+      try {
+        await ttEditorApi('/api/trips/' + encodeURIComponent(editorState.trip.id) + '/stops/' + encodeURIComponent(stopId), {
+          method: 'PATCH',
+          body: { version: found.stop.version, dayId: targetDayId }
+        });
+        await reloadItinerary(false);
+        ttToast('Đã chuyển điểm dừng sang ngày mới');
+      } catch (err) {
+        if (err.status === 409 || err.code === 'CONFLICT') {
+          await reloadItinerary(false);
+          ttToast('Điểm dừng vừa được cập nhật từ nơi khác. Đã tải lại dữ liệu mới nhất!', true);
+        } else {
+          ttToast(err.message, true);
+          if (selectEl) {
+            selectEl.value = found.day.id;
+            selectEl.disabled = false;
+          }
+        }
+      }
+    };
+
+    window.deleteStop = async function (stopId) {
+      if (!confirm('Bạn có chắc muốn xóa điểm dừng này?')) return;
+      try {
+        await ttEditorApi('/api/trips/' + encodeURIComponent(editorState.trip.id) + '/stops/' + encodeURIComponent(stopId), {
+          method: 'DELETE'
+        });
+        await reloadItinerary(false);
+        ttToast('Đã xóa điểm dừng');
+      } catch (err) {
+        ttToast(err.message, true);
+      }
+    };
+
+    // ---- Add Stop Modal ----
+    window.openAddStopModal = function (dayId) {
+      var day = editorState.days.find(function (d) { return d.id === dayId; });
+      if (!day) return;
+      addModalState.open = true;
+      addModalState.dayId = dayId;
+      addModalState.selectedPlace = null;
+
+      var sub = document.getElementById('tt-add-stop-day-sub');
+      if (sub) sub.textContent = 'Thêm vào ' + day.label + (day.title ? ' — ' + day.title : '');
+
+      var selLabel = document.getElementById('tt-selected-place-label');
+      var selMeta = document.getElementById('tt-selected-place-meta');
+      if (selLabel) selLabel.textContent = 'Chưa chọn địa điểm nào';
+      if (selMeta) selMeta.style.display = 'none';
+
+      document.getElementById('tt-lib-start-time').value = '09:00';
+      document.getElementById('tt-lib-duration').value = '60';
+      document.getElementById('tt-lib-cost').value = '0';
+      document.getElementById('tt-lib-transport').value = '';
+      document.getElementById('tt-lib-note').value = '';
+
+      document.getElementById('tt-cus-name').value = '';
+      document.getElementById('tt-cus-start-time').value = '09:00';
+      document.getElementById('tt-cus-duration').value = '60';
+      document.getElementById('tt-cus-cost').value = '0';
+      document.getElementById('tt-cus-category').value = 'check-in';
+      document.getElementById('tt-cus-transport').value = '';
+      document.getElementById('tt-cus-map-url').value = '';
+      document.getElementById('tt-cus-note').value = '';
+
+      switchAddStopTab('library');
+      var modal = document.getElementById('tt-add-stop-modal');
+      if (modal) {
+        modal.classList.add('is-open');
+        modal.setAttribute('aria-hidden', 'false');
+      }
+      fetchPlacesForPicker();
+    };
+
+    window.closeAddStopModal = function () {
+      addModalState.open = false;
+      var modal = document.getElementById('tt-add-stop-modal');
+      if (modal) {
+        modal.classList.remove('is-open');
+        modal.setAttribute('aria-hidden', 'true');
+      }
+    };
+
+    window.switchAddStopTab = function (tab) {
+      addModalState.tab = tab === 'custom' ? 'custom' : 'library';
+      document.querySelectorAll('#tt-add-stop-modal [data-add-tab]').forEach(function (btn) {
+        btn.classList.toggle('active', btn.getAttribute('data-add-tab') === addModalState.tab);
+      });
+      var libEl = document.getElementById('tt-add-tab-library');
+      var cusEl = document.getElementById('tt-add-tab-custom');
+      if (libEl) libEl.style.display = addModalState.tab === 'library' ? '' : 'none';
+      if (cusEl) cusEl.style.display = addModalState.tab === 'custom' ? '' : 'none';
+    };
+
+    async function fetchPlacesForPicker() {
+      var qRaw = (document.getElementById('tt-place-search-q').value || '').trim();
+      var cat = (document.getElementById('tt-place-search-cat').value || '').trim();
+      var statusEl = document.getElementById('tt-place-picker-status');
+      var listEl = document.getElementById('tt-place-picker-list');
+      if (!listEl) return;
+
+      if (statusEl) statusEl.textContent = 'Đang tải địa điểm...';
+
+      var params = new URLSearchParams();
+      var serverCat = cat === 'cafe' ? 'cafe' : '';
+      params.set('limit', cat && !serverCat ? '50' : '16');
+      if (qRaw.length >= 2) {
+        params.set('q', qRaw);
+      }
+      if (serverCat) {
+        params.set('category', serverCat);
+      }
+
+      try {
+        var res = await ttEditorApi('/api/places?' + params.toString());
+        var places = Array.isArray(res.places) ? res.places : [];
+        if (cat && !serverCat) {
+          places = places.filter(function (p) { return normalizeStopCategory(p.category) === cat; });
+          var cursor = res.nextCursor;
+          var hops = 0;
+          while (places.length < 8 && cursor && hops < 2) {
+            hops++;
+            params.set('cursor', cursor);
+            var nextRes = await ttEditorApi('/api/places?' + params.toString());
+            var nextPlaces = Array.isArray(nextRes.places) ? nextRes.places : [];
+            places = places.concat(nextPlaces.filter(function (p) { return normalizeStopCategory(p.category) === cat; }));
+            cursor = nextRes.nextCursor;
+          }
+          places = places.slice(0, 16);
+        }
+        addModalState.places = places;
+        renderPlacePickerList();
+        if (statusEl) {
+          statusEl.textContent = places.length > 0
+            ? ('Tìm thấy ' + places.length + ' địa điểm. Nhấn chọn một địa điểm bên dưới:')
+            : 'Không tìm thấy địa điểm phù hợp. Bạn có thể thử từ khóa khác hoặc dùng tab Điểm tùy chỉnh.';
+        }
+      } catch (err) {
+        if (statusEl) statusEl.textContent = err.message;
+        listEl.innerHTML = '';
+      }
+    }
+
+    function renderPlacePickerList() {
+      var listEl = document.getElementById('tt-place-picker-list');
+      if (!listEl) return;
+      var selId = addModalState.selectedPlace ? addModalState.selectedPlace.id : '';
+      listEl.innerHTML = addModalState.places.map(function (p) {
+        var isSel = p.id === selId;
+        var catLbl = CATEGORY_LABELS[normalizeStopCategory(p.category)] || p.category || '';
+        return (
+          '<button type="button" class="tt-place-picker-item' + (isSel ? ' is-selected' : '') + '" onclick="selectPickerPlace(\'' + ttEsc(p.id) + '\')">' +
+            '<div style="font-weight:700;font-size:0.9rem;text-align:left;">' + ttEsc(p.name) + '</div>' +
+            '<div class="tt-row" style="gap:6px;margin-top:4px;font-size:0.78rem;color:var(--text-muted);">' +
+              (p.area ? '<span>' + ttEsc(p.area) + '</span>' : '') +
+              (catLbl ? '<span class="tt-badge">' + ttEsc(catLbl) + '</span>' : '') +
+              '<span class="tt-badge tt-tabular">' + ttEsc(p.durationMin || 60) + ' phút</span>' +
+            '</div>' +
+          '</button>'
+        );
+      }).join('');
+    }
+
+    window.selectPickerPlace = function (placeId) {
+      var place = addModalState.places.find(function (p) { return p.id === placeId; });
+      if (!place) return;
+      addModalState.selectedPlace = place;
+      var selLabel = document.getElementById('tt-selected-place-label');
+      var selMeta = document.getElementById('tt-selected-place-meta');
+      if (selLabel) selLabel.textContent = 'Đã chọn: ' + place.name;
+      if (selMeta) {
+        selMeta.textContent = CATEGORY_LABELS[normalizeStopCategory(place.category)] || 'Tham quan';
+        selMeta.style.display = '';
+      }
+      var durEl = document.getElementById('tt-lib-duration');
+      if (durEl) durEl.value = String(place.durationMin || 60);
+      renderPlacePickerList();
+    };
+
+    window.submitAddLibraryStop = async function (e) {
+      e.preventDefault();
+      if (!addModalState.selectedPlace) {
+        ttToast('Vui lòng chọn một địa điểm từ danh sách trước', true);
+        return false;
+      }
+      var btn = document.getElementById('tt-lib-submit-btn');
+      if (btn) btn.disabled = true;
+
+      var costRaw = (document.getElementById('tt-lib-cost').value || '').trim();
+      var payload = {
+        dayId: addModalState.dayId,
+        placeId: addModalState.selectedPlace.id,
+        category: normalizeStopCategory(addModalState.selectedPlace.category),
+        startTime: (document.getElementById('tt-lib-start-time').value || '09:00').trim(),
+        durationMin: parseInt(document.getElementById('tt-lib-duration').value || '60', 10) || 60,
+        cost: costRaw === '' ? 0 : Math.max(0, parseInt(costRaw, 10) || 0),
+        transportMode: document.getElementById('tt-lib-transport').value || null,
+        note: (document.getElementById('tt-lib-note').value || '').trim() || null
+      };
+
+      try {
+        await ttEditorApi('/api/trips/' + encodeURIComponent(editorState.trip.id) + '/stops', {
+          method: 'POST',
+          body: payload
+        });
+        closeAddStopModal();
+        await reloadItinerary(false);
+        ttToast('Đã thêm điểm dừng vào lịch trình');
+      } catch (err) {
+        ttToast(err.message, true);
+      } finally {
+        if (btn) btn.disabled = false;
+      }
+      return false;
+    };
+
+    window.submitAddCustomStop = async function (e) {
+      e.preventDefault();
+      var nameVal = (document.getElementById('tt-cus-name').value || '').trim();
+      if (!nameVal) {
+        ttToast('Vui lòng nhập tên điểm dừng', true);
+        return false;
+      }
+      var btn = document.getElementById('tt-cus-submit-btn');
+      if (btn) btn.disabled = true;
+
+      var costRaw = (document.getElementById('tt-cus-cost').value || '').trim();
+      var payload = {
+        dayId: addModalState.dayId,
+        customName: nameVal,
+        startTime: (document.getElementById('tt-cus-start-time').value || '09:00').trim(),
+        durationMin: parseInt(document.getElementById('tt-cus-duration').value || '60', 10) || 60,
+        cost: costRaw === '' ? 0 : Math.max(0, parseInt(costRaw, 10) || 0),
+        category: document.getElementById('tt-cus-category').value || 'check-in',
+        transportMode: document.getElementById('tt-cus-transport').value || null,
+        mapUrl: (document.getElementById('tt-cus-map-url').value || '').trim() || null,
+        note: (document.getElementById('tt-cus-note').value || '').trim() || null
+      };
+
+      try {
+        await ttEditorApi('/api/trips/' + encodeURIComponent(editorState.trip.id) + '/stops', {
+          method: 'POST',
+          body: payload
+        });
+        closeAddStopModal();
+        await reloadItinerary(false);
+        ttToast('Đã thêm điểm dừng tùy chỉnh');
+      } catch (err) {
+        ttToast(err.message, true);
+      } finally {
+        if (btn) btn.disabled = false;
+      }
+      return false;
+    };
+
+    // ---- Edit Stop Modal ----
+    window.openEditStopModal = function (stopId) {
+      var found = findStopById(stopId);
+      if (!found) return;
+      var s = found.stop;
+      editModalState.open = true;
+      editModalState.stopId = s.id;
+      editModalState.version = Number(s.version || 1);
+
+      document.getElementById('tt-es-name').value = s.name || '';
+      document.getElementById('tt-es-start-time').value = s.startTime || '09:00';
+      document.getElementById('tt-es-duration').value = String(s.durationMin || 60);
+      document.getElementById('tt-es-cost').value = String(s.cost || 0);
+      document.getElementById('tt-es-status').value = s.status || 'todo';
+      document.getElementById('tt-es-category').value = normalizeStopCategory(s.category);
+      document.getElementById('tt-es-transport').value = s.transportMode || '';
+      document.getElementById('tt-es-map-url').value = s.mapUrl || '';
+      document.getElementById('tt-es-note').value = s.note || '';
+      document.getElementById('tt-es-photo-tips').value = s.photoTips || '';
+      document.getElementById('tt-es-trend-idea').value = s.trendIdea || '';
+
+      var modal = document.getElementById('tt-edit-stop-modal');
+      if (modal) {
+        modal.classList.add('is-open');
+        modal.setAttribute('aria-hidden', 'false');
+      }
+    };
+
+    window.closeEditStopModal = function () {
+      editModalState.open = false;
+      var modal = document.getElementById('tt-edit-stop-modal');
+      if (modal) {
+        modal.classList.remove('is-open');
+        modal.setAttribute('aria-hidden', 'true');
+      }
+    };
+
+    window.submitEditStop = async function (e) {
+      e.preventDefault();
+      var btn = document.getElementById('tt-es-submit-btn');
+      if (btn) btn.disabled = true;
+
+      var costRaw = (document.getElementById('tt-es-cost').value || '').trim();
+      var payload = {
+        version: editModalState.version,
+        customName: (document.getElementById('tt-es-name').value || '').trim() || null,
+        startTime: (document.getElementById('tt-es-start-time').value || '09:00').trim(),
+        durationMin: parseInt(document.getElementById('tt-es-duration').value || '60', 10) || 60,
+        cost: costRaw === '' ? 0 : Math.max(0, parseInt(costRaw, 10) || 0),
+        status: document.getElementById('tt-es-status').value || 'todo',
+        category: document.getElementById('tt-es-category').value || 'check-in',
+        transportMode: document.getElementById('tt-es-transport').value || null,
+        mapUrl: (document.getElementById('tt-es-map-url').value || '').trim() || null,
+        note: (document.getElementById('tt-es-note').value || '').trim() || null,
+        photoTips: (document.getElementById('tt-es-photo-tips').value || '').trim() || null,
+        trendIdea: (document.getElementById('tt-es-trend-idea').value || '').trim() || null
+      };
+
+      try {
+        await ttEditorApi('/api/trips/' + encodeURIComponent(editorState.trip.id) + '/stops/' + encodeURIComponent(editModalState.stopId), {
+          method: 'PATCH',
+          body: payload
+        });
+        closeEditStopModal();
+        await reloadItinerary(false);
+        ttToast('Đã lưu thay đổi điểm dừng');
+      } catch (err) {
+        if (err.status === 409 || err.code === 'CONFLICT') {
+          closeEditStopModal();
+          await reloadItinerary(false);
+          ttToast('Điểm dừng vừa được người khác cập nhật. Đã tải lại dữ liệu mới nhất!', true);
+        } else {
+          ttToast(err.message, true);
+        }
+      } finally {
+        if (btn) btn.disabled = false;
+      }
+      return false;
+    };
+
+    // ---- Debounced search, backdrop click & Escape ----
+    var searchInput = document.getElementById('tt-place-search-q');
+    if (searchInput) {
+      searchInput.addEventListener('input', function () {
+        clearTimeout(addModalState.searchTimer);
+        addModalState.searchTimer = setTimeout(fetchPlacesForPicker, 280);
+      });
+    }
+    var catSelect = document.getElementById('tt-place-search-cat');
+    if (catSelect) {
+      catSelect.addEventListener('change', fetchPlacesForPicker);
+    }
+
+    document.addEventListener('click', function (e) {
+      var addM = document.getElementById('tt-add-stop-modal');
+      if (addM && e.target === addM) closeAddStopModal();
+      var editM = document.getElementById('tt-edit-stop-modal');
+      if (editM && e.target === editM) closeEditStopModal();
+    });
+
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape') {
+        if (addModalState.open) closeAddStopModal();
+        if (editModalState.open) closeEditStopModal();
+      }
+    });
+
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', initStateFromDom);
+    } else {
+      initStateFromDom();
+    }
+  })();
 </script>
+{% endif %}
 {% endblock %}

@@ -4086,6 +4086,7 @@ fn to_share_link_dto(r: &sqlx::postgres::PgRow, now: DateTime<Utc>) -> Value {
     let revoked_at: Option<DateTime<Utc>> = r.get("revoked_at");
     let max_uses: Option<i32> = r.get("max_uses");
     let use_count: i32 = r.get("use_count");
+    let hide_costs: bool = r.try_get("hide_costs").unwrap_or(true);
     let created_at: DateTime<Utc> = r.get("created_at");
     let enc: Option<String> = r.get("token_encrypted");
     let active = expires_at > now && revoked_at.is_none() && max_uses.is_none_or(|m| use_count < m);
@@ -4097,6 +4098,7 @@ fn to_share_link_dto(r: &sqlx::postgres::PgRow, now: DateTime<Utc>) -> Value {
         "revokedAt": revoked_at.map(|d| d.to_rfc3339()),
         "maxUses": max_uses,
         "useCount": use_count,
+        "hideCosts": hide_costs,
         "createdAt": created_at.to_rfc3339(),
         "active": active,
         "sharePath": if active { try_decrypt_share_path(enc.as_deref()) } else { None },
@@ -4182,7 +4184,12 @@ async fn handle_share_update(
     }
 
     let next_visibility = match obj.get("visibility").and_then(|v| v.as_str()) {
-        Some(v) => {
+        Some(raw) => {
+            let v = if raw.trim() == "unlisted" {
+                "link"
+            } else {
+                raw.trim()
+            };
             if !matches!(v, "private" | "members" | "link" | "public") {
                 return api_error(
                     StatusCode::BAD_REQUEST,
@@ -4326,7 +4333,7 @@ async fn handle_share_links_list(state: &AppState, headers: &HeaderMap, trip_id:
 
     let rows = match sqlx::query(
         r#"
-        SELECT id, trip_id, role, expires_at, revoked_at, max_uses, use_count, token_encrypted, created_at
+        SELECT id, trip_id, role, expires_at, revoked_at, max_uses, use_count, hide_costs, token_encrypted, created_at
         FROM share_links
         WHERE trip_id = $1
         ORDER BY created_at DESC
@@ -4428,6 +4435,12 @@ async fn handle_share_links_create(
     let expires_at = now + ChronoDuration::hours(expires_in_hours);
     let link_id = Uuid::new_v4().to_string();
 
+    let hide_costs = body
+        .get("hideCosts")
+        .and_then(|v| v.as_bool())
+        .or_else(|| body.get("hideCostsInShare").and_then(|v| v.as_bool()))
+        .unwrap_or(trip.hide_costs_in_share);
+
     let mut tx = match state.pool().begin().await {
         Ok(t) => t,
         Err(e) => return db_err(e),
@@ -4436,7 +4449,7 @@ async fn handle_share_links_create(
         r#"
         INSERT INTO share_links (id, trip_id, created_by, token_hash, token_encrypted, role, expires_at, max_uses, use_count, hide_costs, hide_lodging, created_at)
         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 0, $9, $10, $11)
-        RETURNING id, trip_id, role, expires_at, revoked_at, max_uses, use_count, token_encrypted, created_at
+        RETURNING id, trip_id, role, expires_at, revoked_at, max_uses, use_count, hide_costs, token_encrypted, created_at
         "#,
     )
     .bind(&link_id)
@@ -4447,7 +4460,7 @@ async fn handle_share_links_create(
     .bind(role)
     .bind(expires_at)
     .bind(max_uses)
-    .bind(trip.hide_costs_in_share)
+    .bind(hide_costs)
     .bind(trip.hide_lodging_in_share)
     .bind(now)
     .fetch_one(&mut *tx)

@@ -15,6 +15,7 @@ services:
       - uploads_data:/app/data/uploads
     environment:
       PORT: 3000
+      NODE_ENV: ${NODE_ENV:-production}
       DATABASE_DRIVER: postgres
       DATABASE_URL: ${DOCKER_DATABASE_URL:-${DATABASE_URL:-postgres://triptracker:dev@postgres:5432/triptracker}}
       DB_AUTO_MIGRATE_ON_BOOT: "true"
@@ -33,6 +34,12 @@ services:
       PUBLIC_DIR: /app/public
       STORAGE_DIR: /app/data/uploads
       OUTBOX_DIR: /app/data/mail-outbox
+      MAIL_DRIVER: ${MAIL_DRIVER:-local-outbox}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASS: ${SMTP_PASS:-}
+      SMTP_FROM: ${SMTP_FROM:-}
       RUST_LOG: ${RUST_LOG:-info}
     healthcheck:
       test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:3000/api/health/live || exit 1"]
@@ -90,6 +97,7 @@ services:
     volumes:
       - uploads_data:/app/data/uploads
     environment:
+      NODE_ENV: ${NODE_ENV:-production}
       DATABASE_DRIVER: postgres
       DATABASE_URL: ${DOCKER_DATABASE_URL:-${DATABASE_URL:-postgres://triptracker:dev@postgres:5432/triptracker}}
       DB_AUTO_MIGRATE_ON_BOOT: "false"
@@ -97,6 +105,12 @@ services:
       WORKER_SHARED_SECRET: ${WORKER_SHARED_SECRET:-}
       STORAGE_DIR: /app/data/uploads
       OUTBOX_DIR: /app/data/mail-outbox
+      MAIL_DRIVER: ${MAIL_DRIVER:-local-outbox}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASS: ${SMTP_PASS:-}
+      SMTP_FROM: ${SMTP_FROM:-}
       RUST_LOG: ${RUST_LOG:-info}
 
   cloudflared:

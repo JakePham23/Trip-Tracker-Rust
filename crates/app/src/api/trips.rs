@@ -794,6 +794,10 @@ async fn hydrate_trip_detail(
         "visibility".to_string(),
         Value::String(trip.visibility.clone()),
     );
+    obj.insert(
+        "hideCostsInShare".to_string(),
+        Value::Bool(trip.hide_costs_in_share),
+    );
     obj.insert("role".to_string(), Value::String(role));
     if let Some(mc) = member_count {
         obj.insert("memberCount".to_string(), json!(mc));
@@ -2230,10 +2234,15 @@ async fn handle_update_trip(req: Request, trip_id: &str) -> Response {
         .get("status")
         .and_then(|v| v.as_str())
         .map(|s| s.to_string());
-    let visibility = body
-        .get("visibility")
-        .and_then(|v| v.as_str())
-        .map(|s| s.to_string());
+    let visibility = body.get("visibility").and_then(|v| v.as_str()).map(|s| {
+        let trimmed = s.trim();
+        if trimmed == "unlisted" {
+            "link".to_string()
+        } else {
+            trimmed.to_string()
+        }
+    });
+    let hide_costs_in_share = body.get("hideCostsInShare").and_then(|v| v.as_bool());
 
     if name.is_none()
         && start_date.is_none()
@@ -2242,6 +2251,7 @@ async fn handle_update_trip(req: Request, trip_id: &str) -> Response {
         && budget.is_none()
         && status.is_none()
         && visibility.is_none()
+        && hide_costs_in_share.is_none()
     {
         return with_rl_headers(
             api_error(
@@ -2268,7 +2278,7 @@ async fn handle_update_trip(req: Request, trip_id: &str) -> Response {
         );
     }
     if let Some(ref v) = visibility
-        && !matches!(v.as_str(), "private" | "members" | "public")
+        && !matches!(v.as_str(), "private" | "members" | "link" | "public")
     {
         return with_rl_headers(
             api_error(
@@ -2286,7 +2296,12 @@ async fn handle_update_trip(req: Request, trip_id: &str) -> Response {
         Err(resp) => return with_rl_headers(resp, 120, rl),
     };
 
-    if visibility.is_some() {
+    let visibility_changed = visibility
+        .as_deref()
+        .is_some_and(|v| v != trip.visibility.as_str());
+    let hide_costs_changed = hide_costs_in_share.is_some_and(|h| h != trip.hide_costs_in_share);
+
+    if visibility_changed || hide_costs_changed {
         if !can_manage_trip(&user, &trip, membership_role.as_deref()) {
             return with_rl_headers(
                 api_error(
@@ -2328,6 +2343,7 @@ async fn handle_update_trip(req: Request, trip_id: &str) -> Response {
     let new_visibility = visibility
         .clone()
         .unwrap_or_else(|| trip.visibility.clone());
+    let new_hide_costs_in_share = hide_costs_in_share.unwrap_or(trip.hide_costs_in_share);
     let closing_share =
         matches!(new_visibility.as_str(), "private" | "members") && trip.share_token_hash.is_some();
 
@@ -2337,6 +2353,8 @@ async fn handle_update_trip(req: Request, trip_id: &str) -> Response {
         SET name = $2, start_date = $3, departure = $4, timezone = $5,
             budget = $6, status = $7, visibility = $8,
             share_token_hash = CASE WHEN $9 THEN NULL ELSE share_token_hash END,
+            share_token_encrypted = CASE WHEN $9 THEN NULL ELSE share_token_encrypted END,
+            hide_costs_in_share = $10,
             updated_at = now()
         WHERE id = $1
         "#,
@@ -2350,6 +2368,7 @@ async fn handle_update_trip(req: Request, trip_id: &str) -> Response {
     .bind(&new_status)
     .bind(&new_visibility)
     .bind(closing_share)
+    .bind(new_hide_costs_in_share)
     .execute(state.pool())
     .await;
 
@@ -3497,6 +3516,25 @@ async fn handle_notify_trip_members(req: Request, trip_id: &str) -> Response {
         Err(resp) => return with_rl_headers(resp, 120, rl),
     };
 
+    let custom_title = body
+        .get("title")
+        .and_then(|v| v.as_str())
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty());
+    if let Some(ref t) = custom_title
+        && t.chars().count() > 120
+    {
+        return with_rl_headers(
+            api_error(
+                StatusCode::BAD_REQUEST,
+                "VALIDATION_ERROR",
+                "Tiêu đề thông báo tối đa 120 ký tự.",
+            ),
+            120,
+            rl,
+        );
+    }
+
     let custom_message = body
         .get("message")
         .and_then(|v| v.as_str())
@@ -3521,6 +3559,21 @@ async fn handle_notify_trip_members(req: Request, trip_id: &str) -> Response {
         .map(|s| s.trim().to_string())
         .filter(|s| !s.is_empty())
         .unwrap_or_else(|| "đã cập nhật lịch trình chuyến đi".to_string());
+    if change_summary.chars().count() > 200 {
+        return with_rl_headers(
+            api_error(
+                StatusCode::BAD_REQUEST,
+                "VALIDATION_ERROR",
+                "Tóm tắt thay đổi tối đa 200 ký tự.",
+            ),
+            120,
+            rl,
+        );
+    }
+    let send_email = body
+        .get("sendEmail")
+        .and_then(|v| v.as_bool())
+        .unwrap_or(true);
 
     let (trip, membership_role) = match load_scoped_trip(&state, trip_id, Some(&user)).await {
         Ok(v) => v,
@@ -3562,7 +3615,12 @@ async fn handle_notify_trip_members(req: Request, trip_id: &str) -> Response {
 
     let eligible_count = recipient_ids.len();
     let mut notified_count = 0_usize;
-    let title = format!("Cập nhật lịch trình: {}", trip.name);
+    let trip_url = format!(
+        "{}/trips/{}",
+        state.config.web_app_url.trim_end_matches('/'),
+        trip.id
+    );
+    let title = custom_title.unwrap_or_else(|| format!("Cập nhật lịch trình: {}", trip.name));
     let body_text = if let Some(ref msg) = custom_message {
         format!("{} {change_summary}: “{msg}”", user.display_name)
     } else {
@@ -3582,12 +3640,82 @@ async fn handle_notify_trip_members(req: Request, trip_id: &str) -> Response {
         .bind(&trip.id)
         .bind(&title)
         .bind(&body_text)
-        .bind(json!({ "tripId": trip.id, "actorId": user.id }))
+        .bind(json!({ "tripId": trip.id, "actorId": user.id, "url": trip_url }))
         .execute(state.pool())
         .await
         .is_ok()
         {
             notified_count += 1;
+        }
+    }
+
+    let mut emailed_count = 0_usize;
+    let mut email_driver = if send_email {
+        crate::mail::configured_mail_driver()
+    } else {
+        "disabled"
+    };
+
+    if send_email && !recipient_ids.is_empty() {
+        let recipient_vec: Vec<String> = recipient_ids.iter().cloned().collect();
+        let user_rows = sqlx::query("SELECT email FROM users WHERE id = ANY($1)")
+            .bind(&recipient_vec)
+            .fetch_all(state.pool())
+            .await
+            .unwrap_or_default();
+
+        let (email_subject, email_text, email_html) = crate::mail::build_trip_notify_email(
+            &trip.name,
+            &user.display_name,
+            &title,
+            &change_summary,
+            custom_message.as_deref(),
+            &trip_url,
+        );
+
+        let recipient_emails: Vec<String> = user_rows
+            .iter()
+            .filter_map(|r| r.try_get::<String, _>("email").ok())
+            .map(|e| e.trim().to_string())
+            .filter(|e| !e.is_empty() && e.contains('@'))
+            .collect();
+
+        let send_futs = recipient_emails.into_iter().map(|recipient_email| {
+            let state_ref = &state;
+            let subject_ref = &email_subject;
+            let text_ref = &email_text;
+            let html_ref = &email_html;
+            async move {
+                crate::mail::send_email(
+                    state_ref,
+                    &recipient_email,
+                    subject_ref,
+                    text_ref,
+                    html_ref,
+                )
+                .await
+            }
+        });
+
+        for res in futures_util::future::join_all(send_futs).await {
+            match res {
+                Ok(delivery) => {
+                    email_driver = delivery.as_str();
+                    if matches!(
+                        delivery,
+                        crate::mail::EmailDelivery::Smtp | crate::mail::EmailDelivery::LocalOutbox
+                    ) {
+                        emailed_count += 1;
+                    }
+                }
+                Err(err) => {
+                    tracing::warn!(
+                        trip_id = %trip.id,
+                        error = %err,
+                        "failed to send trip notify email"
+                    );
+                }
+            }
         }
     }
 
@@ -3605,6 +3733,7 @@ async fn handle_notify_trip_members(req: Request, trip_id: &str) -> Response {
             "tripId": trip.id,
             "notifiedCount": notified_count,
             "eligibleMemberCount": eligible_count,
+            "emailedCount": emailed_count,
         }),
     )
     .await;
@@ -3615,6 +3744,9 @@ async fn handle_notify_trip_members(req: Request, trip_id: &str) -> Response {
             json!({
                 "notifiedCount": notified_count,
                 "eligibleMemberCount": eligible_count,
+                "emailedCount": emailed_count,
+                "emailDriver": email_driver,
+                "tripUrl": trip_url,
             }),
         ),
         120,

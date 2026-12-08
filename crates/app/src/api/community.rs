@@ -1616,11 +1616,12 @@ async fn handle_posts_from_trip(req: Request) -> Response {
     };
 
     let trip_owner: String = trip.try_get("owner_id").unwrap_or_default();
-    let trip_vis: String = trip
-        .try_get("visibility")
-        .unwrap_or_else(|_| "private".to_string());
-    if trip_owner != user.id && trip_vis != "public" {
-        let is_member: Option<String> = sqlx::query_scalar(
+    let trip_hide_costs: bool = trip.try_get("hide_costs_in_share").unwrap_or(true);
+    let is_owner = trip_owner == user.id;
+    let is_editor = if is_owner {
+        true
+    } else {
+        let role: Option<String> = sqlx::query_scalar(
             "SELECT role FROM trip_members WHERE trip_id = $1 AND user_id = $2 LIMIT 1",
         )
         .bind(&trip_id)
@@ -1629,13 +1630,14 @@ async fn handle_posts_from_trip(req: Request) -> Response {
         .await
         .ok()
         .flatten();
-        if is_member.is_none() {
-            return api_error(
-                StatusCode::FORBIDDEN,
-                "FORBIDDEN",
-                "Bạn không có quyền tạo bài viết từ chuyến đi này.",
-            );
-        }
+        matches!(role.as_deref(), Some("owner" | "editor"))
+    };
+    if !is_editor {
+        return api_error(
+            StatusCode::FORBIDDEN,
+            "FORBIDDEN",
+            "Chỉ chủ chuyến đi hoặc thành viên có quyền chỉnh sửa mới được tạo bài viết từ chuyến đi này.",
+        );
     }
 
     let trip_name: String = trip
@@ -1658,20 +1660,37 @@ async fn handle_posts_from_trip(req: Request) -> Response {
         ]
     });
     let plain_text = extract_plain_text_from_tiptap(&doc);
-    let search_text = normalize_vi(&format!("{title} {plain_text}"));
-    let hide_costs = body
+    let excerpt = body
+        .get("excerpt")
+        .and_then(|v| v.as_str())
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| plain_text.chars().take(220).collect());
+    let publish = body
+        .get("publish")
+        .and_then(|v| v.as_bool())
+        .unwrap_or(false);
+    let status = if publish { "published" } else { "draft" };
+    let published_at: Option<DateTime<Utc>> = if publish { Some(now) } else { None };
+    let search_text = normalize_vi(&format!("{title} {excerpt} {plain_text}"));
+    let requested_hide_costs = body
         .get("hideCosts")
         .and_then(|v| v.as_bool())
-        .unwrap_or_else(|| trip.try_get("hide_costs_in_share").unwrap_or(true));
+        .unwrap_or(trip_hide_costs);
+    let hide_costs = if is_owner {
+        requested_hide_costs
+    } else {
+        trip_hide_costs || requested_hide_costs
+    };
 
     let res_insert = sqlx::query(
         r#"
         INSERT INTO posts (
             id, author_id, trip_id, post_kind, purpose, slug, title, excerpt,
             content_json, plain_text, search_text, status, version, visibility,
-            hide_costs, created_at, updated_at
+            hide_costs, published_at, created_at, updated_at
         )
-        VALUES ($1, $2, $3, 'trip_share', $4, $5, $6, $7, $8, $9, $10, 'draft', 1, 'public', $11, $12, $12)
+        VALUES ($1, $2, $3, 'trip_share', $4, $5, $6, $7, $8, $9, $10, $11, 1, 'public', $12, $13, $14, $14)
         "#,
     )
     .bind(&id)
@@ -1680,11 +1699,13 @@ async fn handle_posts_from_trip(req: Request) -> Response {
     .bind(trip.try_get::<Option<String>, _>("purpose").ok().flatten())
     .bind(&slug)
     .bind(&title)
-    .bind(plain_text.chars().take(220).collect::<String>())
+    .bind(&excerpt)
     .bind(&doc)
     .bind(&plain_text)
     .bind(&search_text)
+    .bind(status)
     .bind(hide_costs)
+    .bind(published_at)
     .bind(now)
     .execute(state.pool())
     .await;
@@ -1699,7 +1720,10 @@ async fn handle_posts_from_trip(req: Request) -> Response {
 
     match load_post_detail_json(&state, Some(&user), &id).await {
         Ok(post_val) => {
-            let mut res = api_json(StatusCode::CREATED, json!({ "post": post_val }));
+            let mut res = api_json(
+                StatusCode::CREATED,
+                json!({ "post": post_val, "published": publish }),
+            );
             apply_rate_limit_headers(res.headers_mut(), 20, rl.0, rl.1);
             res
         }

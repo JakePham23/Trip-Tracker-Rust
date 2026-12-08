@@ -1324,6 +1324,168 @@
     }
     .tt-sheet-status-btn:hover { border-color: var(--primary); }
 
+    /* Share, Members, Notify & Trip Editor Workspace */
+    .tt-check-row {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      min-width: 0;
+      min-height: 44px;
+      padding: 10px 12px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--surface-muted);
+      font-size: 0.9rem;
+      line-height: 1.45;
+      cursor: pointer;
+    }
+    .tt-check-row input[type="checkbox"] {
+      width: 18px;
+      height: 18px;
+      margin: 2px 0 0;
+      accent-color: var(--primary);
+      flex-shrink: 0;
+      cursor: pointer;
+    }
+    .tt-copy-box {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      min-width: 0;
+      padding: 10px 12px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background: var(--surface-muted);
+    }
+    .tt-copy-box code {
+      flex: 1 1 180px;
+      min-width: 0;
+      overflow-wrap: anywhere;
+      word-break: break-all;
+      font-size: 0.84rem;
+    }
+    .tt-member-row,
+    .tt-link-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      min-width: 0;
+      padding: 12px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+    }
+    .tt-member-row > *,
+    .tt-link-row > * {
+      min-width: 0;
+    }
+    .tt-editor-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 18px;
+      align-items: start;
+      min-width: 0;
+    }
+    .tt-editor-grid > * {
+      min-width: 0;
+    }
+    @media (min-width: 1024px) {
+      .tt-editor-grid.has-map {
+        grid-template-columns: minmax(0, 1.55fr) minmax(320px, 0.85fr);
+        gap: 20px;
+      }
+      .tt-editor-grid.has-map > aside {
+        position: sticky;
+        top: 72px;
+      }
+    }
+    .tt-editor-day-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 16px;
+      box-shadow: var(--shadow);
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      min-width: 0;
+    }
+    .tt-editor-stop-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 10px;
+      min-width: 0;
+      padding: 12px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      transition: border-color 0.15s ease;
+    }
+    .tt-editor-stop-row:hover {
+      border-color: var(--primary);
+    }
+    .tt-editor-stop-row > * {
+      min-width: 0;
+    }
+    .tt-shift-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+      padding: 10px 12px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background: var(--surface-muted);
+      font-size: 0.84rem;
+    }
+    .tt-place-picker-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      max-height: 260px;
+      overflow-y: auto;
+      min-width: 0;
+      padding: 4px 2px;
+    }
+    .tt-place-picker-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      width: 100%;
+      min-width: 0;
+      min-height: 48px;
+      padding: 10px 12px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      text-align: left;
+      font-family: inherit;
+      font-size: 0.9rem;
+      cursor: pointer;
+      transition: border-color 0.15s ease, background-color 0.15s ease;
+    }
+    .tt-place-picker-item:hover {
+      border-color: var(--primary);
+      background: var(--surface-muted);
+    }
+    .tt-place-picker-item.is-selected {
+      border-color: var(--primary);
+      background: var(--secondary);
+      color: var(--secondary-fg);
+    }
+    .tt-place-picker-item > * {
+      min-width: 0;
+    }
+
     @media print {
       .tt-header,
       .tt-footer,
@@ -1514,7 +1676,10 @@
       try { data = text ? JSON.parse(text) : {}; } catch (_) { data = { raw: text }; }
       if (!res.ok) {
         var msg = (data && data.error && data.error.message) || data.message || ('Lỗi ' + res.status);
-        throw new Error(msg);
+        var err = new Error(msg);
+        err.status = res.status;
+        err.code = (data && data.error && data.error.code) || '';
+        throw err;
       }
       return data;
     }
@@ -1534,7 +1699,8 @@
         .replace(/&/g, '&amp;')
         .replace(/</g, '&lt;')
         .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;');
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
     }
 
     function ttMakePinIcon(label, color) {

@@ -8,7 +8,7 @@
     <div style="min-width:0;flex:1;">
       <div class="tt-row" style="margin-bottom:8px;">
         <span class="tt-badge tt-badge-primary">{{ status_label }}</span>
-        <span class="tt-badge">{{ visibility_label }}</span>
+        <span id="tt-trip-vis-badge" class="tt-badge">{{ visibility_label }}</span>
       </div>
       <h1 class="tt-h1">{{ trip.name }}</h1>
       <div class="tt-trip-meta-list tt-tabular">
@@ -18,8 +18,11 @@
       </div>
     </div>
     <div class="tt-trip-actions">
+      {% if can_edit %}
       <a class="tt-btn tt-btn-outline tt-btn-sm" href="/trips/{{ trip.id }}/edit">Chỉnh sửa</a>
-      <button type="button" class="tt-btn tt-btn-primary tt-btn-sm" onclick="createShareLink('{{ trip.id }}')">Chia sẻ</button>
+      <button type="button" class="tt-btn tt-btn-outline tt-btn-sm" onclick="ttOpenNotifyModal()">Thông báo thành viên</button>
+      {% endif %}
+      <button type="button" class="tt-btn tt-btn-primary tt-btn-sm" onclick="ttOpenShareModal('public')">Chia sẻ</button>
     </div>
   </div>
 
@@ -33,8 +36,6 @@
       <div class="tt-progress-track"><div class="tt-progress-fill {% if budget_over %}is-over{% endif %}" style="width:{{ budget_pct }}%;"></div></div>
     </div>
   </div>
-
-  <div id="share-result" class="tt-alert tt-alert-success" style="display:none;margin-top:12px;"></div>
 </section>
 
 <div id="tt-trip-workspace" data-trip-view="cards" data-trip-name="{{ trip.name }}">
@@ -268,23 +269,983 @@
 </section>
 </div>
 <script type="application/json" id="tt-stops-data">{{ stops_json|safe }}</script>
+
+<div
+  id="tt-share-modal"
+  class="tt-modal-backdrop"
+  aria-hidden="true"
+  data-trip-id="{{ trip.id }}"
+  data-trip-name="{{ trip.name }}"
+  data-trip-visibility="{{ trip.visibility }}"
+  data-hide-costs="{% if hide_costs_in_share %}1{% else %}0{% endif %}"
+  data-can-edit="{% if can_edit %}1{% else %}0{% endif %}"
+  data-can-manage="{% if can_manage %}1{% else %}0{% endif %}"
+  data-is-auth="{% if is_authenticated %}1{% else %}0{% endif %}"
+  data-current-user-id="{{ current_user_id }}"
+>
+  <div class="tt-modal-dialog" role="dialog" aria-modal="true" aria-labelledby="tt-share-modal-title">
+    <div class="tt-modal-head">
+      <strong id="tt-share-modal-title" style="font-size:1.05rem;">Chia sẻ &amp; Thành viên</strong>
+      <button type="button" class="tt-icon-btn" onclick="ttCloseShareModal()" aria-label="Đóng">✕</button>
+    </div>
+
+    <div class="tt-modal-tabs" role="tablist" aria-label="Tùy chọn chia sẻ chuyến đi">
+      <button type="button" class="tt-modal-tab active" role="tab" aria-selected="true" data-share-tab="public" onclick="ttSwitchShareTab('public')">Công khai &amp; Cộng đồng</button>
+      <button type="button" class="tt-modal-tab" role="tab" aria-selected="false" data-share-tab="links" onclick="ttSwitchShareTab('links')">Liên kết chia sẻ</button>
+      <button type="button" class="tt-modal-tab" role="tab" aria-selected="false" data-share-tab="members" onclick="ttSwitchShareTab('members')">Thành viên &amp; Lời mời</button>
+    </div>
+
+    <div class="tt-modal-body">
+      <section data-share-panel="public" class="tt-stack">
+        <form id="tt-share-settings-form" class="tt-note-card">
+          <div class="tt-between">
+            <strong>Chế độ hiển thị chuyến đi</strong>
+          </div>
+          <div class="tt-field" style="margin-bottom:0;">
+            <label class="tt-label" for="tt-share-visibility">Ai có thể xem chuyến đi này?</label>
+            <select id="tt-share-visibility" class="tt-select" {% if !can_manage %}disabled{% endif %}>
+              <option value="private" {% if trip.visibility == "private" %}selected{% endif %}>Riêng tư (chỉ chủ chuyến đi)</option>
+              <option value="members" {% if trip.visibility == "members" %}selected{% endif %}>Chỉ thành viên trong chuyến đi</option>
+              <option value="link" {% if trip.visibility == "link" || trip.visibility == "unlisted" %}selected{% endif %}>Có liên kết chia sẻ</option>
+              <option value="public" {% if trip.visibility == "public" %}selected{% endif %}>Công khai (ai cũng xem được)</option>
+            </select>
+          </div>
+          <label class="tt-check-row" for="tt-share-hide-costs">
+            <input type="checkbox" id="tt-share-hide-costs" {% if hide_costs_in_share %}checked{% endif %} {% if !can_manage %}disabled{% endif %}>
+            <span>Ẩn chi phí khi chia sẻ</span>
+          </label>
+          {% if can_manage %}
+          <div class="tt-row" style="justify-content:flex-end;">
+            <button type="submit" id="tt-share-save-btn" class="tt-btn tt-btn-primary tt-btn-sm">Lưu cài đặt chia sẻ</button>
+          </div>
+          {% else %}
+          <p class="tt-muted" style="margin:0;font-size:0.84rem;">Chỉ chủ chuyến đi mới có quyền thay đổi chế độ hiển thị và cài đặt ẩn chi phí.</p>
+          {% endif %}
+        </form>
+
+        <div id="tt-public-url-box" class="tt-note-card" style="{% if trip.visibility != "public" %}display:none;{% endif %}">
+          <strong>Liên kết công khai</strong>
+          <p class="tt-muted" style="margin:0;font-size:0.84rem;">Bất kỳ ai có liên kết dưới đây đều có thể xem lịch trình mà không cần đăng nhập.</p>
+          <div class="tt-copy-box">
+            <code id="tt-public-url-text">/trips/public/{{ trip.id }}</code>
+            <div class="tt-row" style="gap:6px;flex-shrink:0;">
+              <button type="button" id="tt-public-url-copy" class="tt-btn tt-btn-primary tt-btn-sm">Sao chép</button>
+              <a class="tt-btn tt-btn-outline tt-btn-sm" href="/trips/public/{{ trip.id }}" target="_blank" rel="noopener noreferrer">Mở trang ↗</a>
+            </div>
+          </div>
+        </div>
+
+        {% if can_edit %}
+        <form id="tt-feed-post-form" class="tt-note-card">
+          <strong>Đăng lên Feed cộng đồng</strong>
+          <p class="tt-muted" style="margin:0;font-size:0.84rem;">Tạo bài chia sẻ lịch trình để mọi người cùng tham khảo trên trang Khám phá.</p>
+          <div class="tt-field" style="margin-bottom:0;">
+            <label class="tt-label" for="tt-feed-post-title">Tiêu đề bài đăng</label>
+            <input id="tt-feed-post-title" class="tt-input" type="text" maxlength="160" value="Chia sẻ lịch trình: {{ trip.name }}" required>
+          </div>
+          <label class="tt-check-row" for="tt-feed-hide-costs">
+            <input type="checkbox" id="tt-feed-hide-costs" {% if hide_costs_in_share %}checked{% endif %}>
+            <span>Ẩn chi phí trên bài đăng cộng đồng</span>
+          </label>
+          <div class="tt-row" style="justify-content:flex-end;">
+            <button type="submit" id="tt-feed-publish-btn" class="tt-btn tt-btn-accent tt-btn-sm">Đăng lên Feed cộng đồng</button>
+          </div>
+          <div id="tt-feed-post-result" class="tt-alert tt-alert-success" style="display:none;"></div>
+        </form>
+        {% endif %}
+      </section>
+
+      <section data-share-panel="links" class="tt-stack" style="display:none;">
+        {% if can_manage %}
+        <form id="tt-create-share-link-form" class="tt-note-card">
+          <strong>Tạo liên kết chia sẻ chỉ xem</strong>
+          <div class="tt-grid-2">
+            <div class="tt-field" style="margin-bottom:0;">
+              <label class="tt-label" for="tt-sl-expiry">Thời hạn hiệu lực</label>
+              <select id="tt-sl-expiry" class="tt-select">
+                <option value="24">24 giờ (1 ngày)</option>
+                <option value="168" selected>7 ngày (168 giờ)</option>
+                <option value="720">30 ngày (720 giờ)</option>
+                <option value="2160">90 ngày (2.160 giờ)</option>
+              </select>
+            </div>
+            <div class="tt-field" style="margin-bottom:0;">
+              <label class="tt-label" for="tt-sl-max-uses">Giới hạn lượt mở (tùy chọn)</label>
+              <input id="tt-sl-max-uses" class="tt-input" type="number" min="1" max="500" placeholder="Không giới hạn">
+            </div>
+          </div>
+          <label class="tt-check-row" for="tt-sl-hide-costs">
+            <input type="checkbox" id="tt-sl-hide-costs" {% if hide_costs_in_share %}checked{% endif %}>
+            <span>Ẩn chi phí trong liên kết này</span>
+          </label>
+          <div class="tt-row" style="justify-content:flex-end;">
+            <button type="submit" id="tt-sl-submit-btn" class="tt-btn tt-btn-primary tt-btn-sm">Tạo liên kết chỉ xem</button>
+          </div>
+          <div id="tt-sl-created-box" style="display:none;"></div>
+        </form>
+
+        <div class="tt-stack" style="gap:10px;">
+          <div class="tt-between">
+            <strong>Danh sách liên kết chia sẻ</strong>
+            <button type="button" class="tt-btn tt-btn-outline tt-btn-sm" onclick="ttLoadShareLinks()">Tải lại</button>
+          </div>
+          <div id="tt-share-links-list" class="tt-stack" style="gap:10px;">
+            <p class="tt-muted" style="margin:0;font-size:0.86rem;">Đang tải danh sách liên kết...</p>
+          </div>
+        </div>
+        {% else %}
+        <div class="tt-note-card">
+          <p class="tt-muted" style="margin:0;">Chỉ chủ chuyến đi mới có quyền tạo và quản lý các liên kết chia sẻ.</p>
+        </div>
+        {% endif %}
+      </section>
+
+      <section data-share-panel="members" class="tt-stack" style="display:none;">
+        <div class="tt-stack" style="gap:10px;">
+          <div class="tt-between">
+            <strong>Thành viên chuyến đi</strong>
+            <div id="tt-members-summary" class="tt-row tt-tabular" style="gap:6px;"></div>
+          </div>
+          <div id="tt-leave-trip-wrap" style="display:none;"></div>
+          <div id="tt-members-list" class="tt-stack" style="gap:8px;">
+            <p class="tt-muted" style="margin:0;font-size:0.86rem;">Đang tải danh sách thành viên...</p>
+          </div>
+        </div>
+
+        {% if can_manage %}
+        <form id="tt-create-invite-form" class="tt-note-card">
+          <strong>Tạo liên kết mời thành viên</strong>
+          <div class="tt-grid-2">
+            <div class="tt-field" style="margin-bottom:0;">
+              <label class="tt-label" for="tt-inv-role">Vai trò khi tham gia</label>
+              <select id="tt-inv-role" class="tt-select">
+                <option value="viewer">Chỉ xem</option>
+                <option value="editor" selected>Chỉnh sửa</option>
+              </select>
+            </div>
+            <div class="tt-field" style="margin-bottom:0;">
+              <label class="tt-label" for="tt-inv-expiry">Thời hạn lời mời</label>
+              <select id="tt-inv-expiry" class="tt-select">
+                <option value="24">24 giờ (1 ngày)</option>
+                <option value="72" selected>72 giờ (3 ngày)</option>
+                <option value="168">7 ngày (168 giờ)</option>
+              </select>
+            </div>
+          </div>
+          <div class="tt-field" style="margin-bottom:0;">
+            <label class="tt-label" for="tt-inv-max-uses">Số lượt tham gia tối đa (tùy chọn)</label>
+            <input id="tt-inv-max-uses" class="tt-input" type="number" min="1" max="100" placeholder="Không giới hạn (1 đến 100)">
+          </div>
+          <div class="tt-row" style="justify-content:flex-end;">
+            <button type="submit" id="tt-inv-submit-btn" class="tt-btn tt-btn-primary tt-btn-sm">Tạo liên kết mời</button>
+          </div>
+          <div id="tt-inv-created-box" style="display:none;"></div>
+        </form>
+
+        <div class="tt-stack" style="gap:10px;">
+          <div class="tt-between">
+            <strong>Lời mời đã tạo</strong>
+            <button type="button" class="tt-btn tt-btn-outline tt-btn-sm" onclick="ttLoadInvites()">Tải lại</button>
+          </div>
+          <div id="tt-invites-list" class="tt-stack" style="gap:8px;">
+            <p class="tt-muted" style="margin:0;font-size:0.86rem;">Đang tải danh sách lời mời...</p>
+          </div>
+        </div>
+        {% endif %}
+      </section>
+    </div>
+  </div>
+</div>
+
+{% if can_edit %}
+<div id="tt-notify-modal" class="tt-modal-backdrop" aria-hidden="true">
+  <div class="tt-modal-dialog" style="max-width:560px;" role="dialog" aria-modal="true" aria-labelledby="tt-notify-modal-title">
+    <div class="tt-modal-head">
+      <strong id="tt-notify-modal-title" style="font-size:1.05rem;">Thông báo thành viên</strong>
+      <button type="button" class="tt-icon-btn" onclick="ttCloseNotifyModal()" aria-label="Đóng">✕</button>
+    </div>
+    <div class="tt-modal-body">
+      <form id="tt-notify-form" class="tt-stack">
+        <div class="tt-field" style="margin-bottom:0;">
+          <label class="tt-label" for="tt-notify-title">Tiêu đề thông báo (tùy chọn)</label>
+          <input id="tt-notify-title" class="tt-input" type="text" maxlength="120" placeholder="Cập nhật lịch trình: {{ trip.name }}">
+        </div>
+        <div class="tt-field" style="margin-bottom:0;">
+          <label class="tt-label" for="tt-notify-summary">Tóm tắt thay đổi</label>
+          <input id="tt-notify-summary" class="tt-input" type="text" maxlength="200" value="đã cập nhật lịch trình chuyến đi" required>
+        </div>
+        <div class="tt-field" style="margin-bottom:0;">
+          <div class="tt-between">
+            <label class="tt-label" for="tt-notify-message">Lời nhắn gửi nhóm (tùy chọn)</label>
+            <span id="tt-notify-counter" class="tt-muted tt-tabular" style="font-size:0.8rem;">0/280</span>
+          </div>
+          <textarea id="tt-notify-message" class="tt-textarea" style="min-height:92px;" maxlength="280" placeholder="Ví dụ: Đã chốt lại giờ xuất phát ngày 1 và bổ sung quán ăn tối..."></textarea>
+        </div>
+        <label class="tt-check-row" for="tt-notify-send-email">
+          <input type="checkbox" id="tt-notify-send-email" checked>
+          <span>Gửi Thông báo trong ứng dụng + Email kèm link trực tiếp tới chuyến đi</span>
+        </label>
+        <div id="tt-notify-result" class="tt-alert tt-alert-success" style="display:none;"></div>
+        <div class="tt-row" style="justify-content:flex-end;">
+          <button type="button" class="tt-btn tt-btn-outline tt-btn-sm" onclick="ttCloseNotifyModal()">Đóng</button>
+          <button type="submit" id="tt-notify-submit-btn" class="tt-btn tt-btn-primary tt-btn-sm">Gửi thông báo</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+{% endif %}
 {% endblock %}
 {% block scripts %}
 <script>
-  async function createShareLink(id) {
-    try {
-      var res = await ttApi('/api/trips/' + encodeURIComponent(id) + '/share/links', { method: 'POST', body: {} });
-      var tok = res.token || (res.link && res.link.token) || '';
-      var box = document.getElementById('share-result');
-      if (box && tok) {
-        var url = window.location.origin + '/s/' + tok;
-        box.innerHTML = 'Liên kết chia sẻ: <a href="' + url + '">' + url + '</a>';
-        box.style.display = 'block';
-      }
-      ttToast('Đã tạo liên kết chia sẻ');
-    } catch (err) {
-      ttToast(err.message, true);
+  (function () {
+    var modalEl = document.getElementById('tt-share-modal');
+    if (!modalEl) return;
+
+    var TRIP_ID = modalEl.getAttribute('data-trip-id') || '';
+    var CAN_EDIT = modalEl.getAttribute('data-can-edit') === '1';
+    var CAN_MANAGE = modalEl.getAttribute('data-can-manage') === '1';
+    var IS_AUTH = modalEl.getAttribute('data-is-auth') === '1';
+    var CURRENT_USER_ID = modalEl.getAttribute('data-current-user-id') || '';
+    var shareState = {
+      visibility: modalEl.getAttribute('data-trip-visibility') || 'private',
+      createdInvitePaths: {}
+    };
+
+    function visLabelVi(v) {
+      if (v === 'public') return 'Công khai';
+      if (v === 'link' || v === 'unlisted') return 'Có liên kết';
+      if (v === 'members') return 'Chỉ thành viên';
+      return 'Riêng tư';
     }
-  }
+
+    function roleLabelVi(r) {
+      if (r === 'owner') return 'Chủ chuyến đi';
+      if (r === 'editor') return 'Chỉnh sửa';
+      return 'Chỉ xem';
+    }
+
+    function fmtDateTime(iso) {
+      if (!iso) return '—';
+      var d = new Date(iso);
+      if (isNaN(d.getTime())) return String(iso);
+      try {
+        return d.toLocaleString('vi-VN', {
+          year: 'numeric',
+          month: '2-digit',
+          day: '2-digit',
+          hour: '2-digit',
+          minute: '2-digit'
+        });
+      } catch (_) {
+        return d.toISOString().slice(0, 16).replace('T', ' ');
+      }
+    }
+
+    async function copyText(text, successMsg) {
+      if (!text) return;
+      var msg = successMsg || 'Đã sao chép liên kết';
+      try {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          await navigator.clipboard.writeText(text);
+          ttToast(msg);
+          return;
+        }
+      } catch (_) {}
+      try {
+        var ta = document.createElement('textarea');
+        ta.value = text;
+        ta.setAttribute('readonly', '');
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        ta.style.left = '-9999px';
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
+        ttToast(msg);
+      } catch (_) {
+        ttToast('Không thể tự động sao chép, vui lòng sao chép thủ công.', true);
+      }
+    }
+
+    function openBackdropModal(root) {
+      if (!root) return;
+      var wasOpen = root.classList.contains('is-open');
+      delete root.dataset.ttClosing;
+      root.style.opacity = '';
+      root.classList.add('is-open');
+      root.setAttribute('aria-hidden', 'false');
+      if (!wasOpen && window.ttMotion && window.ttMotion.animateModalOpen) {
+        window.ttMotion.animateModalOpen(root);
+      }
+    }
+
+    function closeBackdropModal(root) {
+      if (!root || !root.classList.contains('is-open')) return;
+      if (root.dataset.ttClosing === '1') return;
+      root.dataset.ttClosing = '1';
+      var finish = function () {
+        root.classList.remove('is-open');
+        root.setAttribute('aria-hidden', 'true');
+        delete root.dataset.ttClosing;
+      };
+      if (window.ttMotion && window.ttMotion.animateModalClose) {
+        window.ttMotion.animateModalClose(root, finish);
+      } else {
+        finish();
+      }
+    }
+
+    function syncPublicUrlBox() {
+      var box = document.getElementById('tt-public-url-box');
+      var codeEl = document.getElementById('tt-public-url-text');
+      var fullUrl = window.location.origin + '/trips/public/' + encodeURIComponent(TRIP_ID);
+      if (codeEl) codeEl.textContent = fullUrl;
+      if (box) box.style.display = shareState.visibility === 'public' ? '' : 'none';
+    }
+
+    window.ttSwitchShareTab = function (tab) {
+      var next = (tab === 'links' || tab === 'members') ? tab : 'public';
+      modalEl.querySelectorAll('[data-share-tab]').forEach(function (btn) {
+        var isAct = btn.getAttribute('data-share-tab') === next;
+        btn.classList.toggle('active', isAct);
+        btn.setAttribute('aria-selected', isAct ? 'true' : 'false');
+      });
+      modalEl.querySelectorAll('[data-share-panel]').forEach(function (panel) {
+        panel.style.display = panel.getAttribute('data-share-panel') === next ? '' : 'none';
+      });
+      if (next === 'public') {
+        syncPublicUrlBox();
+      } else if (next === 'links' && CAN_MANAGE) {
+        window.ttLoadShareLinks();
+      } else if (next === 'members') {
+        window.ttLoadMembers();
+        if (CAN_MANAGE) window.ttLoadInvites();
+      }
+    };
+
+    window.ttOpenShareModal = function (tab) {
+      openBackdropModal(modalEl);
+      window.ttSwitchShareTab(tab || 'public');
+    };
+
+    window.ttCloseShareModal = function () {
+      closeBackdropModal(modalEl);
+    };
+
+    window.ttOpenNotifyModal = function () {
+      var nModal = document.getElementById('tt-notify-modal');
+      if (!nModal) return;
+      var resBox = document.getElementById('tt-notify-result');
+      if (resBox) resBox.style.display = 'none';
+      openBackdropModal(nModal);
+    };
+
+    window.ttCloseNotifyModal = function () {
+      var nModal = document.getElementById('tt-notify-modal');
+      closeBackdropModal(nModal);
+    };
+
+    // Public URL copy button
+    var pubCopyBtn = document.getElementById('tt-public-url-copy');
+    if (pubCopyBtn) {
+      pubCopyBtn.addEventListener('click', function () {
+        var fullUrl = window.location.origin + '/trips/public/' + encodeURIComponent(TRIP_ID);
+        copyText(fullUrl, 'Đã sao chép liên kết công khai');
+      });
+    }
+
+    // Tab 1: Save visibility & hideCostsInShare
+    var shareSettingsForm = document.getElementById('tt-share-settings-form');
+    if (shareSettingsForm && CAN_MANAGE) {
+      shareSettingsForm.addEventListener('submit', async function (ev) {
+        ev.preventDefault();
+        var visEl = document.getElementById('tt-share-visibility');
+        var hideEl = document.getElementById('tt-share-hide-costs');
+        var saveBtn = document.getElementById('tt-share-save-btn');
+        var visibility = visEl ? visEl.value : 'private';
+        var hideCostsInShare = !!(hideEl && hideEl.checked);
+        if (saveBtn) saveBtn.disabled = true;
+        try {
+          var res = await ttApi('/api/trips/' + encodeURIComponent(TRIP_ID) + '/share', {
+            method: 'PATCH',
+            body: { visibility: visibility, hideCostsInShare: hideCostsInShare }
+          });
+          var savedVis = (res && res.share && res.share.visibility) || visibility;
+          shareState.visibility = savedVis;
+          var badge = document.getElementById('tt-trip-vis-badge');
+          if (badge) badge.textContent = visLabelVi(savedVis);
+          syncPublicUrlBox();
+          ttToast('Đã lưu cài đặt chia sẻ chuyến đi');
+        } catch (err) {
+          ttToast(err.message, true);
+        } finally {
+          if (saveBtn) saveBtn.disabled = false;
+        }
+      });
+    }
+
+    // Tab 1: Publish to Community Feed
+    var feedForm = document.getElementById('tt-feed-post-form');
+    if (feedForm && CAN_EDIT) {
+      feedForm.addEventListener('submit', async function (ev) {
+        ev.preventDefault();
+        var titleEl = document.getElementById('tt-feed-post-title');
+        var hideEl = document.getElementById('tt-feed-hide-costs');
+        var btn = document.getElementById('tt-feed-publish-btn');
+        var resBox = document.getElementById('tt-feed-post-result');
+        var title = titleEl ? titleEl.value.trim() : '';
+        if (!title) {
+          ttToast('Vui lòng nhập tiêu đề bài đăng.', true);
+          return;
+        }
+        var hideCosts = !!(hideEl && hideEl.checked);
+        if (btn) btn.disabled = true;
+        try {
+          var res = await ttApi('/api/posts/from-trip', {
+            method: 'POST',
+            body: { tripId: TRIP_ID, title: title, hideCosts: hideCosts, publish: true }
+          });
+          var slug = (res && res.post && res.post.slug) || '';
+          var postHref = slug ? ('/blog/' + encodeURIComponent(slug)) : '/explore';
+          if (resBox) {
+            resBox.innerHTML =
+              '<div><strong>Đã đăng lên Feed cộng đồng thành công!</strong></div>' +
+              '<div class="tt-row" style="margin-top:8px;">' +
+                (slug ? '<a class="tt-btn tt-btn-primary tt-btn-sm" href="' + ttEsc(postHref) + '">Xem bài viết vừa đăng →</a>' : '') +
+                '<a class="tt-btn tt-btn-outline tt-btn-sm" href="/explore">Mở Feed Khám phá →</a>' +
+              '</div>';
+            resBox.style.display = 'block';
+          }
+          ttToast('Đã đăng lịch trình lên Feed cộng đồng');
+        } catch (err) {
+          ttToast(err.message, true);
+        } finally {
+          if (btn) btn.disabled = false;
+        }
+      });
+    }
+
+    // Tab 2: Share Links list & create
+    window.ttLoadShareLinks = async function () {
+      if (!CAN_MANAGE) return;
+      var listEl = document.getElementById('tt-share-links-list');
+      if (!listEl) return;
+      listEl.innerHTML = '<p class="tt-muted" style="margin:0;font-size:0.86rem;">Đang tải danh sách liên kết...</p>';
+      try {
+        var res = await ttApi('/api/trips/' + encodeURIComponent(TRIP_ID) + '/share/links');
+        var links = Array.isArray(res && res.links) ? res.links : [];
+        if (links.length === 0) {
+          listEl.innerHTML = '<p class="tt-muted" style="margin:0;font-size:0.86rem;">Chưa có liên kết chia sẻ nào. Hãy tạo liên kết mới ở trên.</p>';
+          return;
+        }
+        listEl.innerHTML = links.map(function (l) {
+          var isActive = !!l.active;
+          var isRevoked = !!l.revokedAt;
+          var statusText = isRevoked
+            ? 'Đã thu hồi'
+            : (isActive ? 'Đang hoạt động' : ((l.maxUses != null && Number(l.useCount || 0) >= Number(l.maxUses)) ? 'Hết lượt' : 'Đã hết hạn'));
+          var statusStyle = isActive
+            ? 'color:var(--success);border-color:var(--success);'
+            : (isRevoked ? 'color:var(--danger);border-color:var(--danger);' : '');
+          var roleText = l.role === 'editor' ? 'Chỉnh sửa' : 'Chỉ xem';
+          var usesText = 'Lượt mở: ' + Number(l.useCount || 0) + (l.maxUses != null ? ('/' + Number(l.maxUses)) : ' (không giới hạn)');
+          var safePath = (typeof l.sharePath === 'string' && l.sharePath.indexOf('/') === 0) ? l.sharePath : '';
+          var fullUrl = safePath ? (window.location.origin + safePath) : '';
+
+          return (
+            '<div class="tt-link-row">' +
+              '<div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:6px;">' +
+                '<div class="tt-row" style="gap:6px;">' +
+                  '<span class="tt-badge" style="' + statusStyle + '">' + ttEsc(statusText) + '</span>' +
+                  '<span class="tt-badge tt-badge-primary">' + ttEsc(roleText) + '</span>' +
+                  (l.hideCosts ? '<span class="tt-badge tt-badge-accent">Ẩn chi phí</span>' : '') +
+                '</div>' +
+                '<div class="tt-muted tt-tabular" style="font-size:0.8rem;">' +
+                  ttEsc(usesText) + ' — Hết hạn: ' + ttEsc(fmtDateTime(l.expiresAt)) +
+                '</div>' +
+                (fullUrl ? '<code style="font-size:0.78rem;overflow-wrap:anywhere;color:var(--text-muted);">' + ttEsc(fullUrl) + '</code>' : '') +
+              '</div>' +
+              '<div class="tt-row" style="gap:6px;flex-shrink:0;">' +
+                (fullUrl ? '<button type="button" class="tt-btn tt-btn-outline tt-btn-sm" data-copy-share-url="' + ttEsc(fullUrl) + '">Sao chép</button>' : '') +
+                (isActive ? '<button type="button" class="tt-btn tt-btn-danger tt-btn-sm" data-revoke-share-id="' + ttEsc(l.id) + '">Thu hồi</button>' : '') +
+              '</div>' +
+            '</div>'
+          );
+        }).join('');
+
+        listEl.querySelectorAll('[data-copy-share-url]').forEach(function (btn) {
+          btn.addEventListener('click', function () {
+            copyText(btn.getAttribute('data-copy-share-url') || '', 'Đã sao chép liên kết chia sẻ');
+          });
+        });
+        listEl.querySelectorAll('[data-revoke-share-id]').forEach(function (btn) {
+          btn.addEventListener('click', async function () {
+            var linkId = btn.getAttribute('data-revoke-share-id') || '';
+            if (!linkId) return;
+            btn.disabled = true;
+            try {
+              await ttApi('/api/trips/' + encodeURIComponent(TRIP_ID) + '/share/links/' + encodeURIComponent(linkId), {
+                method: 'DELETE'
+              });
+              ttToast('Đã thu hồi liên kết chia sẻ');
+              window.ttLoadShareLinks();
+            } catch (err) {
+              ttToast(err.message, true);
+              btn.disabled = false;
+            }
+          });
+        });
+      } catch (err) {
+        listEl.innerHTML = '<div class="tt-alert tt-alert-error">' + ttEsc(err.message) + '</div>';
+      }
+    };
+
+    var createShareLinkForm = document.getElementById('tt-create-share-link-form');
+    if (createShareLinkForm && CAN_MANAGE) {
+      createShareLinkForm.addEventListener('submit', async function (ev) {
+        ev.preventDefault();
+        var expEl = document.getElementById('tt-sl-expiry');
+        var maxEl = document.getElementById('tt-sl-max-uses');
+        var hideEl = document.getElementById('tt-sl-hide-costs');
+        var btn = document.getElementById('tt-sl-submit-btn');
+        var createdBox = document.getElementById('tt-sl-created-box');
+
+        var expiresInHours = parseInt((expEl && expEl.value) || '168', 10) || 168;
+        var rawMax = maxEl ? maxEl.value.trim() : '';
+        var maxUses = rawMax ? parseInt(rawMax, 10) : null;
+        if (rawMax && (isNaN(maxUses) || maxUses < 1 || maxUses > 500)) {
+          ttToast('Số lượt mở tối đa phải từ 1 đến 500.', true);
+          return;
+        }
+        var hideCosts = !!(hideEl && hideEl.checked);
+        if (btn) btn.disabled = true;
+        try {
+          var res = await ttApi('/api/trips/' + encodeURIComponent(TRIP_ID) + '/share/links', {
+            method: 'POST',
+            body: {
+              role: 'viewer',
+              expiresInHours: expiresInHours,
+              maxUses: maxUses,
+              hideCosts: hideCosts
+            }
+          });
+          var sharePath = (res && res.sharePath) || (res && res.token ? ('/s/' + res.token) : '') || (res && res.link && res.link.sharePath) || '';
+          if (sharePath && String(sharePath).charAt(0) === '/' && createdBox) {
+            var fullUrl = window.location.origin + sharePath;
+            createdBox.innerHTML =
+              '<div class="tt-copy-box">' +
+                '<code>' + ttEsc(fullUrl) + '</code>' +
+                '<div class="tt-row" style="gap:6px;flex-shrink:0;">' +
+                  '<button type="button" class="tt-btn tt-btn-primary tt-btn-sm" data-copy-new-share="' + ttEsc(fullUrl) + '">Sao chép</button>' +
+                  '<a class="tt-btn tt-btn-outline tt-btn-sm" href="' + ttEsc(sharePath) + '" target="_blank" rel="noopener noreferrer">Mở ↗</a>' +
+                '</div>' +
+              '</div>';
+            createdBox.style.display = 'block';
+            var cpBtn = createdBox.querySelector('[data-copy-new-share]');
+            if (cpBtn) {
+              cpBtn.addEventListener('click', function () {
+                copyText(cpBtn.getAttribute('data-copy-new-share') || '', 'Đã sao chép liên kết chia sẻ');
+              });
+            }
+          }
+          if (maxEl) maxEl.value = '';
+          ttToast('Đã tạo liên kết chia sẻ chỉ xem');
+          window.ttLoadShareLinks();
+        } catch (err) {
+          ttToast(err.message, true);
+        } finally {
+          if (btn) btn.disabled = false;
+        }
+      });
+    }
+
+    // Tab 3: Members list, role change, remove, leave
+    window.ttLoadMembers = async function () {
+      var listEl = document.getElementById('tt-members-list');
+      var sumEl = document.getElementById('tt-members-summary');
+      var leaveWrap = document.getElementById('tt-leave-trip-wrap');
+      if (!listEl) return;
+
+      if (!IS_AUTH) {
+        if (sumEl) sumEl.innerHTML = '';
+        if (leaveWrap) leaveWrap.style.display = 'none';
+        listEl.innerHTML =
+          '<div class="tt-note-card">' +
+            '<p class="tt-muted" style="margin:0;font-size:0.86rem;">Vui lòng đăng nhập để xem danh sách thành viên của chuyến đi.</p>' +
+            '<div><a class="tt-btn tt-btn-outline tt-btn-sm" href="/login?next=' + ttEsc(encodeURIComponent('/trips/' + TRIP_ID)) + '">Đăng nhập</a></div>' +
+          '</div>';
+        return;
+      }
+
+      listEl.innerHTML = '<p class="tt-muted" style="margin:0;font-size:0.86rem;">Đang tải danh sách thành viên...</p>';
+      try {
+        var res = await ttApi('/api/trips/' + encodeURIComponent(TRIP_ID) + '/members');
+        var members = Array.isArray(res && res.members) ? res.members : [];
+        var summary = (res && res.summary) || {};
+        var total = Number(summary.total != null ? summary.total : members.length);
+        var editors = Number(summary.editors != null ? summary.editors : 0);
+        var viewers = Number(summary.viewers != null ? summary.viewers : 0);
+
+        if (sumEl) {
+          sumEl.innerHTML =
+            '<span class="tt-badge tt-badge-primary">Tổng: ' + total + '</span>' +
+            '<span class="tt-badge">Chỉnh sửa: ' + editors + '</span>' +
+            '<span class="tt-badge">Chỉ xem: ' + viewers + '</span>';
+        }
+
+        var isNonOwnerMember = members.some(function (m) {
+          return CURRENT_USER_ID && m.userId === CURRENT_USER_ID && m.role !== 'owner';
+        });
+        if (leaveWrap) {
+          if (isNonOwnerMember) {
+            leaveWrap.innerHTML =
+              '<div class="tt-between tt-note-item">' +
+                '<span class="tt-muted" style="font-size:0.84rem;">Bạn đang tham gia chuyến đi này với tư cách thành viên.</span>' +
+                '<button type="button" id="tt-leave-trip-btn" class="tt-btn tt-btn-danger tt-btn-sm">Rời chuyến đi</button>' +
+              '</div>';
+            leaveWrap.style.display = 'block';
+            var leaveBtn = document.getElementById('tt-leave-trip-btn');
+            if (leaveBtn) {
+              leaveBtn.addEventListener('click', async function () {
+                if (!window.confirm('Bạn chắc chắn muốn rời khỏi chuyến đi này?')) return;
+                leaveBtn.disabled = true;
+                try {
+                  await ttApi('/api/trips/' + encodeURIComponent(TRIP_ID) + '/members/me', {
+                    method: 'DELETE'
+                  });
+                  ttToast('Đã rời khỏi chuyến đi');
+                  window.location.href = '/trips';
+                } catch (err) {
+                  ttToast(err.message, true);
+                  leaveBtn.disabled = false;
+                }
+              });
+            }
+          } else {
+            leaveWrap.innerHTML = '';
+            leaveWrap.style.display = 'none';
+          }
+        }
+
+        if (members.length === 0) {
+          listEl.innerHTML = '<p class="tt-muted" style="margin:0;font-size:0.86rem;">Chưa có thành viên nào.</p>';
+          return;
+        }
+
+        listEl.innerHTML = members.map(function (m) {
+          var isOwner = m.role === 'owner';
+          var isMe = CURRENT_USER_ID && m.userId === CURRENT_USER_ID;
+          var name = m.displayName || m.username || 'Thành viên';
+          var uname = m.username ? ('@' + m.username) : '';
+          var controlsHtml = '';
+          if (CAN_MANAGE && !isOwner) {
+            controlsHtml =
+              '<div class="tt-row" style="gap:6px;flex-shrink:0;">' +
+                '<select class="tt-select" style="width:auto;min-height:36px;padding:4px 10px;font-size:0.84rem;" aria-label="Đổi vai trò thành viên" data-member-role-uid="' + ttEsc(m.userId) + '">' +
+                  '<option value="viewer"' + (m.role === 'viewer' ? ' selected' : '') + '>Chỉ xem</option>' +
+                  '<option value="editor"' + (m.role === 'editor' ? ' selected' : '') + '>Chỉnh sửa</option>' +
+                '</select>' +
+                '<button type="button" class="tt-btn tt-btn-danger tt-btn-sm" data-member-remove-uid="' + ttEsc(m.userId) + '">Xóa</button>' +
+              '</div>';
+          } else {
+            controlsHtml =
+              '<span class="tt-badge ' + (isOwner ? 'tt-badge-primary' : '') + '">' + ttEsc(roleLabelVi(m.role)) + '</span>';
+          }
+
+          return (
+            '<div class="tt-member-row">' +
+              '<div style="flex:1;min-width:0;">' +
+                '<div class="tt-row" style="gap:6px;">' +
+                  '<strong>' + ttEsc(name) + '</strong>' +
+                  (isMe ? '<span class="tt-badge tt-badge-primary">Bạn</span>' : '') +
+                '</div>' +
+                (uname ? '<div class="tt-muted" style="font-size:0.8rem;">' + ttEsc(uname) + '</div>' : '') +
+              '</div>' +
+              controlsHtml +
+            '</div>'
+          );
+        }).join('');
+
+        listEl.querySelectorAll('[data-member-role-uid]').forEach(function (sel) {
+          sel.addEventListener('change', async function () {
+            var uid = sel.getAttribute('data-member-role-uid') || '';
+            var nextRole = sel.value;
+            if (!uid) return;
+            sel.disabled = true;
+            try {
+              await ttApi('/api/trips/' + encodeURIComponent(TRIP_ID) + '/members/' + encodeURIComponent(uid), {
+                method: 'PATCH',
+                body: { role: nextRole }
+              });
+              ttToast('Đã cập nhật vai trò thành viên');
+              window.ttLoadMembers();
+            } catch (err) {
+              ttToast(err.message, true);
+              window.ttLoadMembers();
+            }
+          });
+        });
+
+        listEl.querySelectorAll('[data-member-remove-uid]').forEach(function (btn) {
+          btn.addEventListener('click', async function () {
+            var uid = btn.getAttribute('data-member-remove-uid') || '';
+            if (!uid) return;
+            if (!window.confirm('Xóa thành viên này khỏi chuyến đi?')) return;
+            btn.disabled = true;
+            try {
+              await ttApi('/api/trips/' + encodeURIComponent(TRIP_ID) + '/members/' + encodeURIComponent(uid), {
+                method: 'DELETE'
+              });
+              ttToast('Đã xóa thành viên khỏi chuyến đi');
+              window.ttLoadMembers();
+            } catch (err) {
+              ttToast(err.message, true);
+              btn.disabled = false;
+            }
+          });
+        });
+      } catch (err) {
+        listEl.innerHTML = '<div class="tt-alert tt-alert-error">' + ttEsc(err.message) + '</div>';
+      }
+    };
+
+    // Tab 3: Invite links list, create & revoke
+    window.ttLoadInvites = async function () {
+      if (!CAN_MANAGE) return;
+      var listEl = document.getElementById('tt-invites-list');
+      if (!listEl) return;
+      listEl.innerHTML = '<p class="tt-muted" style="margin:0;font-size:0.86rem;">Đang tải danh sách lời mời...</p>';
+      try {
+        var res = await ttApi('/api/trips/' + encodeURIComponent(TRIP_ID) + '/invites');
+        var invites = Array.isArray(res && res.invites) ? res.invites : [];
+        if (invites.length === 0) {
+          listEl.innerHTML = '<p class="tt-muted" style="margin:0;font-size:0.86rem;">Chưa có liên kết mời nào.</p>';
+          return;
+        }
+        listEl.innerHTML = invites.map(function (inv) {
+          var isActive = !!inv.active;
+          var isRevoked = !!inv.revokedAt;
+          var statusText = isRevoked ? 'Đã thu hồi' : (isActive ? 'Đang hoạt động' : 'Hết hiệu lực');
+          var statusStyle = isActive
+            ? 'color:var(--success);border-color:var(--success);'
+            : (isRevoked ? 'color:var(--danger);border-color:var(--danger);' : '');
+          var roleText = inv.role === 'editor' ? 'Chỉnh sửa' : 'Chỉ xem';
+          var usesText = 'Đã dùng: ' + Number(inv.usedCount || 0) + (inv.maxUses != null ? ('/' + Number(inv.maxUses)) : ' (không giới hạn)');
+          var cachedPath = shareState.createdInvitePaths[inv.id] || '';
+          var cachedFullUrl = (isActive && cachedPath) ? (window.location.origin + cachedPath) : '';
+
+          return (
+            '<div class="tt-link-row">' +
+              '<div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:6px;">' +
+                '<div class="tt-row" style="gap:6px;">' +
+                  '<span class="tt-badge" style="' + statusStyle + '">' + ttEsc(statusText) + '</span>' +
+                  '<span class="tt-badge tt-badge-primary">' + ttEsc(roleText) + '</span>' +
+                '</div>' +
+                '<div class="tt-muted tt-tabular" style="font-size:0.8rem;">' +
+                  ttEsc(usesText) + ' — Hết hạn: ' + ttEsc(fmtDateTime(inv.expiresAt)) +
+                '</div>' +
+              '</div>' +
+              '<div class="tt-row" style="gap:6px;flex-shrink:0;">' +
+                (cachedFullUrl ? '<button type="button" class="tt-btn tt-btn-outline tt-btn-sm" data-copy-invite-url="' + ttEsc(cachedFullUrl) + '">Sao chép</button>' : '') +
+                (isActive ? '<button type="button" class="tt-btn tt-btn-danger tt-btn-sm" data-revoke-invite-id="' + ttEsc(inv.id) + '">Thu hồi</button>' : '') +
+              '</div>' +
+            '</div>'
+          );
+        }).join('');
+
+        listEl.querySelectorAll('[data-copy-invite-url]').forEach(function (btn) {
+          btn.addEventListener('click', function () {
+            copyText(btn.getAttribute('data-copy-invite-url') || '', 'Đã sao chép liên kết mời');
+          });
+        });
+        listEl.querySelectorAll('[data-revoke-invite-id]').forEach(function (btn) {
+          btn.addEventListener('click', async function () {
+            var invId = btn.getAttribute('data-revoke-invite-id') || '';
+            if (!invId) return;
+            btn.disabled = true;
+            try {
+              await ttApi('/api/trips/' + encodeURIComponent(TRIP_ID) + '/invites/' + encodeURIComponent(invId), {
+                method: 'DELETE'
+              });
+              ttToast('Đã thu hồi liên kết mời');
+              window.ttLoadInvites();
+            } catch (err) {
+              ttToast(err.message, true);
+              btn.disabled = false;
+            }
+          });
+        });
+      } catch (err) {
+        listEl.innerHTML = '<div class="tt-alert tt-alert-error">' + ttEsc(err.message) + '</div>';
+      }
+    };
+
+    var createInviteForm = document.getElementById('tt-create-invite-form');
+    if (createInviteForm && CAN_MANAGE) {
+      createInviteForm.addEventListener('submit', async function (ev) {
+        ev.preventDefault();
+        var roleEl = document.getElementById('tt-inv-role');
+        var expEl = document.getElementById('tt-inv-expiry');
+        var maxEl = document.getElementById('tt-inv-max-uses');
+        var btn = document.getElementById('tt-inv-submit-btn');
+        var createdBox = document.getElementById('tt-inv-created-box');
+
+        var role = (roleEl && roleEl.value) || 'editor';
+        var expiresInHours = parseInt((expEl && expEl.value) || '72', 10) || 72;
+        var rawMax = maxEl ? maxEl.value.trim() : '';
+        var maxUses = rawMax ? parseInt(rawMax, 10) : null;
+        if (rawMax && (isNaN(maxUses) || maxUses < 1 || maxUses > 100)) {
+          ttToast('Số lượt tham gia tối đa phải từ 1 đến 100.', true);
+          return;
+        }
+        if (btn) btn.disabled = true;
+        try {
+          var res = await ttApi('/api/trips/' + encodeURIComponent(TRIP_ID) + '/invites', {
+            method: 'POST',
+            body: {
+              role: role,
+              expiresInHours: expiresInHours,
+              maxUses: maxUses
+            }
+          });
+          var invitePath = (res && res.invitePath) || (res && res.token ? ('/join/' + res.token) : '');
+          if (res && res.invite && res.invite.id && invitePath) {
+            shareState.createdInvitePaths[res.invite.id] = invitePath;
+          }
+          if (invitePath && createdBox) {
+            var fullUrl = window.location.origin + invitePath;
+            createdBox.innerHTML =
+              '<div class="tt-copy-box">' +
+                '<code>' + ttEsc(fullUrl) + '</code>' +
+                '<div class="tt-row" style="gap:6px;flex-shrink:0;">' +
+                  '<button type="button" class="tt-btn tt-btn-primary tt-btn-sm" data-copy-new-invite="' + ttEsc(fullUrl) + '">Sao chép</button>' +
+                '</div>' +
+              '</div>';
+            createdBox.style.display = 'block';
+            var cpBtn = createdBox.querySelector('[data-copy-new-invite]');
+            if (cpBtn) {
+              cpBtn.addEventListener('click', function () {
+                copyText(cpBtn.getAttribute('data-copy-new-invite') || '', 'Đã sao chép liên kết mời');
+              });
+            }
+          }
+          if (maxEl) maxEl.value = '';
+          ttToast('Đã tạo liên kết mời thành viên');
+          window.ttLoadInvites();
+        } catch (err) {
+          ttToast(err.message, true);
+        } finally {
+          if (btn) btn.disabled = false;
+        }
+      });
+    }
+
+    // Notify Members Modal
+    var notifyMsgEl = document.getElementById('tt-notify-message');
+    var notifyCounterEl = document.getElementById('tt-notify-counter');
+    if (notifyMsgEl && notifyCounterEl) {
+      var updateNotifyCounter = function () {
+        var len = Array.from(notifyMsgEl.value || '').length;
+        notifyCounterEl.textContent = len + '/280';
+      };
+      notifyMsgEl.addEventListener('input', updateNotifyCounter);
+      updateNotifyCounter();
+    }
+
+    var notifyForm = document.getElementById('tt-notify-form');
+    if (notifyForm && CAN_EDIT) {
+      notifyForm.addEventListener('submit', async function (ev) {
+        ev.preventDefault();
+        var titleEl = document.getElementById('tt-notify-title');
+        var sumEl = document.getElementById('tt-notify-summary');
+        var msgEl = document.getElementById('tt-notify-message');
+        var emailEl = document.getElementById('tt-notify-send-email');
+        var btn = document.getElementById('tt-notify-submit-btn');
+        var resBox = document.getElementById('tt-notify-result');
+
+        var title = titleEl ? titleEl.value.trim() : '';
+        var changeSummary = (sumEl ? sumEl.value.trim() : '') || 'đã cập nhật lịch trình chuyến đi';
+        var message = msgEl ? msgEl.value.trim() : '';
+        var sendEmail = !!(emailEl && emailEl.checked);
+
+        if (Array.from(title).length > 120) {
+          ttToast('Tiêu đề tối đa 120 ký tự.', true);
+          return;
+        }
+        if (Array.from(message).length > 280) {
+          ttToast('Lời nhắn tối đa 280 ký tự.', true);
+          return;
+        }
+
+        var payload = {
+          changeSummary: changeSummary,
+          sendEmail: sendEmail
+        };
+        if (title) payload.title = title;
+        if (message) payload.message = message;
+
+        if (btn) btn.disabled = true;
+        try {
+          var res = await ttApi('/api/trips/' + encodeURIComponent(TRIP_ID) + '/notify', {
+            method: 'POST',
+            body: payload
+          });
+          var notified = Number((res && res.notifiedCount) || 0);
+          var emailed = Number((res && res.emailedCount) || 0);
+          var eligible = Number((res && res.eligibleMemberCount) || 0);
+
+          if (resBox) {
+            var desc = eligible === 0
+              ? 'Hiện chưa có thành viên nào khác đủ điều kiện nhận thông báo.'
+              : ('Đã gửi thông báo tới ' + notified + '/' + eligible + ' thành viên đủ điều kiện' + (sendEmail ? (' và gửi ' + emailed + ' email.') : '.'));
+            resBox.innerHTML =
+              '<div><strong>' + ttEsc(desc) + '</strong></div>' +
+              '<div class="tt-row tt-tabular" style="gap:6px;margin-top:8px;">' +
+                '<span class="tt-badge tt-badge-primary">Thành viên đủ điều kiện: ' + eligible + '</span>' +
+                '<span class="tt-badge">Đã thông báo: ' + notified + '</span>' +
+                '<span class="tt-badge">Đã gửi email: ' + emailed + '</span>' +
+              '</div>';
+            resBox.style.display = 'block';
+          }
+          ttToast(eligible === 0
+            ? 'Không có thành viên nào khác để gửi thông báo.'
+            : ('Đã gửi thông báo tới ' + notified + ' thành viên (' + emailed + ' email)'));
+        } catch (err) {
+          ttToast(err.message, true);
+        } finally {
+          if (btn) btn.disabled = false;
+        }
+      });
+    }
+
+    // Close modals on backdrop click and Escape key
+    document.addEventListener('click', function (e) {
+      if (modalEl && modalEl.classList.contains('is-open') && e.target === modalEl) {
+        window.ttCloseShareModal();
+      }
+      var nModal = document.getElementById('tt-notify-modal');
+      if (nModal && nModal.classList.contains('is-open') && e.target === nModal) {
+        window.ttCloseNotifyModal();
+      }
+    });
+
+    document.addEventListener('keydown', function (e) {
+      if (e.key !== 'Escape') return;
+      var nModal = document.getElementById('tt-notify-modal');
+      if (nModal && nModal.classList.contains('is-open')) {
+        e.preventDefault();
+        window.ttCloseNotifyModal();
+        return;
+      }
+      if (modalEl && modalEl.classList.contains('is-open')) {
+        e.preventDefault();
+        window.ttCloseShareModal();
+      }
+    });
+
+    document.addEventListener('DOMContentLoaded', syncPublicUrlBox);
+  })();
 </script>
 {% endblock %}
