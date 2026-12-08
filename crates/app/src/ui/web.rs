@@ -415,6 +415,20 @@ struct TripsCompareTemplate {
     map_json: String,
 }
 
+#[derive(Clone, Debug)]
+pub struct TripMemberItem {
+    pub user_id: String,
+    pub display_name: String,
+    pub username: String,
+    pub role: String,
+    pub role_label: String,
+    pub joined_at_text: String,
+    pub notify: bool,
+    pub is_me: bool,
+    pub permissions_summary: String,
+    pub permissions_badges: Vec<&'static str>,
+}
+
 #[derive(Template)]
 #[template(path = "web/trip_detail.html")]
 struct TripDetailTemplate {
@@ -435,10 +449,16 @@ struct TripDetailTemplate {
     total_stops: usize,
     done_stops: usize,
     day_count: usize,
+    is_member: bool,
     can_edit: bool,
     can_manage: bool,
     hide_costs_in_share: bool,
     current_user_id: String,
+    current_user_role_label: String,
+    members: Vec<TripMemberItem>,
+    member_count: usize,
+    editor_count: usize,
+    viewer_count: usize,
 }
 
 #[derive(Template)]
@@ -2749,6 +2769,180 @@ async fn load_trip_ui_access(
     (is_member, can_edit, false, hide_costs_in_share)
 }
 
+fn trip_member_role_meta(role: &str) -> (&'static str, &'static str, Vec<&'static str>) {
+    match role {
+        "owner" => (
+            "Chủ chuyến đi",
+            "Toàn quyền chỉnh sửa lịch trình, phân quyền thành viên, chia sẻ và kết thúc chuyến đi.",
+            vec![
+                "Chỉnh sửa lịch trình",
+                "Quản lý thành viên & quyền",
+                "Chia sẻ & kết thúc chuyến",
+            ],
+        ),
+        "editor" => (
+            "Chỉnh sửa (Edit)",
+            "Thêm/sửa/xóa điểm dừng, ghi chi phí, checklist, tải ảnh và gửi thông báo.",
+            vec![
+                "Chỉnh sửa lịch trình",
+                "Chi phí, checklist & ảnh",
+                "Gửi thông báo & đề xuất",
+            ],
+        ),
+        _ => (
+            "Chỉ xem (View)",
+            "Xem lịch trình, bản đồ, bình chọn đề xuất và nhận cập nhật trực tiếp.",
+            vec![
+                "Xem lịch trình & bản đồ",
+                "Bình chọn đề xuất",
+                "Nhận cập nhật trực tiếp",
+            ],
+        ),
+    }
+}
+
+fn format_member_joined_at(ts: chrono::DateTime<chrono::Utc>) -> String {
+    match chrono::FixedOffset::east_opt(7 * 3600) {
+        Some(tz) => ts.with_timezone(&tz).format("%d/%m/%Y %H:%M").to_string(),
+        None => ts.format("%d/%m/%Y %H:%M").to_string(),
+    }
+}
+
+async fn load_trip_members_ui(
+    state: &AppState,
+    trip_id: &str,
+    current_user_id: &str,
+) -> Vec<TripMemberItem> {
+    let trip_meta = sqlx::query(
+        "SELECT owner_id, created_at FROM trips WHERE id = $1 AND deleted_at IS NULL LIMIT 1",
+    )
+    .bind(trip_id)
+    .fetch_optional(state.pool())
+    .await
+    .ok()
+    .flatten();
+
+    let Some(trow) = trip_meta else {
+        return Vec::new();
+    };
+    let owner_id: String = trow.try_get("owner_id").unwrap_or_default();
+    let trip_created_at: chrono::DateTime<chrono::Utc> = trow
+        .try_get("created_at")
+        .unwrap_or_else(|_| chrono::Utc::now());
+
+    let rows = sqlx::query(
+        r#"
+        SELECT tm.user_id, tm.role, tm.notify, tm.joined_at,
+               COALESCE(u.display_name, '') AS display_name,
+               COALESCE(u.username, '') AS username
+        FROM trip_members tm
+        INNER JOIN users u ON tm.user_id = u.id
+        WHERE tm.trip_id = $1
+        ORDER BY tm.joined_at ASC
+        "#,
+    )
+    .bind(trip_id)
+    .fetch_all(state.pool())
+    .await
+    .unwrap_or_default();
+
+    let mut entries: Vec<(u8, chrono::DateTime<chrono::Utc>, TripMemberItem)> = Vec::new();
+    let mut has_owner = false;
+
+    for r in rows {
+        let uid: String = r.try_get("user_id").unwrap_or_default();
+        if uid == owner_id {
+            has_owner = true;
+        }
+        let raw_role: String = r.try_get("role").unwrap_or_else(|_| "viewer".to_string());
+        let role = if uid == owner_id {
+            "owner".to_string()
+        } else {
+            raw_role
+        };
+        let joined_at: chrono::DateTime<chrono::Utc> =
+            r.try_get("joined_at").unwrap_or(trip_created_at);
+        let dn: String = r.try_get("display_name").unwrap_or_default();
+        let un: String = r.try_get("username").unwrap_or_default();
+        let display_name = if !dn.is_empty() {
+            dn
+        } else if !un.is_empty() {
+            un.clone()
+        } else {
+            "Thành viên".to_string()
+        };
+        let (role_label, summary, badges) = trip_member_role_meta(&role);
+        let prio = match role.as_str() {
+            "owner" => 0,
+            "editor" => 1,
+            _ => 2,
+        };
+        entries.push((
+            prio,
+            joined_at,
+            TripMemberItem {
+                is_me: !current_user_id.is_empty() && uid == current_user_id,
+                user_id: uid,
+                display_name,
+                username: un,
+                role,
+                role_label: role_label.to_string(),
+                joined_at_text: format_member_joined_at(joined_at),
+                notify: r.try_get("notify").unwrap_or(true),
+                permissions_summary: summary.to_string(),
+                permissions_badges: badges,
+            },
+        ));
+    }
+
+    if !has_owner
+        && !owner_id.is_empty()
+        && let Ok(Some(orow)) = sqlx::query(
+            "SELECT COALESCE(display_name, '') AS display_name, COALESCE(username, '') AS username FROM users WHERE id = $1 LIMIT 1",
+        )
+        .bind(&owner_id)
+        .fetch_optional(state.pool())
+        .await
+    {
+        let dn: String = orow.try_get("display_name").unwrap_or_default();
+        let un: String = orow.try_get("username").unwrap_or_default();
+        let display_name = if !dn.is_empty() {
+            dn
+        } else if !un.is_empty() {
+            un.clone()
+        } else {
+            "Chủ chuyến đi".to_string()
+        };
+        let (role_label, summary, badges) = trip_member_role_meta("owner");
+        entries.push((
+            0,
+            trip_created_at,
+            TripMemberItem {
+                is_me: !current_user_id.is_empty() && owner_id == current_user_id,
+                user_id: owner_id,
+                display_name,
+                username: un,
+                role: "owner".to_string(),
+                role_label: role_label.to_string(),
+                joined_at_text: format_member_joined_at(trip_created_at),
+                notify: true,
+                permissions_summary: summary.to_string(),
+                permissions_badges: badges,
+            },
+        ));
+    }
+
+    entries.sort_by(|a, b| {
+        a.0.cmp(&b.0).then_with(|| a.1.cmp(&b.1)).then_with(|| {
+            a.2.display_name
+                .to_lowercase()
+                .cmp(&b.2.display_name.to_lowercase())
+        })
+    });
+
+    entries.into_iter().map(|(_, _, item)| item).collect()
+}
+
 async fn trip_detail_handler(headers: HeaderMap, Path(id): Path<String>) -> Response {
     let state = get_state().await;
     let user = authenticate_request(&state, &headers).await;
@@ -2760,12 +2954,36 @@ async fn trip_detail_handler(headers: HeaderMap, Path(id): Path<String>) -> Resp
     let (is_member, can_edit, can_manage, hide_costs_in_share) =
         load_trip_ui_access(&state, &id, &user).await;
     let hide_costs_for_viewer = !is_member && hide_costs_in_share;
-    let days = load_trip_days(&state, &id, hide_costs_for_viewer).await;
+    let current_user_id = user.as_ref().map(|u| u.id.clone()).unwrap_or_default();
+    let (days, members) = if is_member {
+        tokio::join!(
+            load_trip_days(&state, &id, hide_costs_for_viewer),
+            load_trip_members_ui(&state, &id, &current_user_id),
+        )
+    } else {
+        (
+            load_trip_days(&state, &id, hide_costs_for_viewer).await,
+            Vec::new(),
+        )
+    };
     if hide_costs_for_viewer {
         trip.budget = 0;
         trip.budget_formatted = "Đang ẩn".to_string();
     }
-    let current_user_id = user.as_ref().map(|u| u.id.clone()).unwrap_or_default();
+    let member_count = members.len();
+    let editor_count = members.iter().filter(|m| m.role == "editor").count();
+    let viewer_count = members.iter().filter(|m| m.role == "viewer").count();
+    let current_user_role_label = members
+        .iter()
+        .find(|m| m.is_me)
+        .map(|m| m.role_label.clone())
+        .unwrap_or_else(|| {
+            if is_member && user.as_ref().is_some_and(|u| u.role == "admin") {
+                "Quản trị viên".to_string()
+            } else {
+                String::new()
+            }
+        });
     let (has_map, map_json) = build_trip_map_json("Bản đồ lịch trình", &days);
     let stops_json = build_trip_stops_json(&id, &days, can_edit, hide_costs_for_viewer);
     let stats = summarize_trip_days(&days, trip.budget);
@@ -2808,10 +3026,16 @@ async fn trip_detail_handler(headers: HeaderMap, Path(id): Path<String>) -> Resp
             total_stops: stats.total_stops,
             done_stops: stats.done_stops,
             day_count,
+            is_member,
             can_edit,
             can_manage,
             hide_costs_in_share,
             current_user_id,
+            current_user_role_label,
+            members,
+            member_count,
+            editor_count,
+            viewer_count,
         },
         StatusCode::OK,
     )
@@ -3962,7 +4186,7 @@ pub async fn handle_ui(req: Request) -> Response {
 mod tests {
     use super::{
         DaySection, StopItem, TripCard, build_trip_editor_json, category_label, format_vnd,
-        transport_mode_label, trip_status_label, trip_visibility_label,
+        transport_mode_label, trip_member_role_meta, trip_status_label, trip_visibility_label,
     };
 
     #[test]
@@ -4091,5 +4315,20 @@ mod tests {
         assert_eq!(format_vnd(-500), "Miễn phí");
         assert_eq!(format_vnd(150000), "150.000 ₫");
         assert_eq!(format_vnd(2500000), "2.500.000 ₫");
+    }
+
+    #[test]
+    fn test_trip_member_role_meta() {
+        let (owner_lbl, _, owner_badges) = trip_member_role_meta("owner");
+        assert_eq!(owner_lbl, "Chủ chuyến đi");
+        assert_eq!(owner_badges.len(), 3);
+
+        let (editor_lbl, _, editor_badges) = trip_member_role_meta("editor");
+        assert_eq!(editor_lbl, "Chỉnh sửa (Edit)");
+        assert!(editor_badges.contains(&"Chỉnh sửa lịch trình"));
+
+        let (viewer_lbl, _, viewer_badges) = trip_member_role_meta("viewer");
+        assert_eq!(viewer_lbl, "Chỉ xem (View)");
+        assert!(viewer_badges.contains(&"Xem lịch trình & bản đồ"));
     }
 }

@@ -3168,10 +3168,17 @@ async fn handle_members_list(state: &AppState, headers: &HeaderMap, trip_id: &st
         Ok(u) => u,
         Err(r) => return r,
     };
-    let (trip, _, _) = match load_scoped_trip(state.pool(), trip_id, &user).await {
+    let (trip, _, effective_role) = match load_scoped_trip(state.pool(), trip_id, &user).await {
         Ok(v) => v,
         Err(r) => return r,
     };
+    if effective_role == "stranger" {
+        return api_error(
+            StatusCode::FORBIDDEN,
+            "FORBIDDEN",
+            "Chỉ thành viên chuyến đi mới được xem danh sách thành viên.",
+        );
+    }
 
     let rows = match sqlx::query(
         r#"
@@ -3206,9 +3213,17 @@ async fn handle_members_list(state: &AppState, headers: &HeaderMap, trip_id: &st
             raw_role
         };
         let joined_at: DateTime<Utc> = r.get("joined_at");
-        let dn: String = r.get("display_name");
-        let un: String = r.get("username");
-        let dname = if dn.is_empty() { un.clone() } else { dn };
+        let dn: String = r.try_get("display_name").unwrap_or_default();
+        let un: String = r.try_get("username").unwrap_or_default();
+        let dname = if dn.is_empty() {
+            if un.is_empty() {
+                "Thành viên".to_string()
+            } else {
+                un.clone()
+            }
+        } else {
+            dn
+        };
         let dto = json!({
             "tripId": r.get::<String, _>("trip_id"),
             "userId": uid,
