@@ -199,5 +199,9 @@ curl --noproxy '*' --retry 5 --retry-all-errors --retry-delay 1 -fsS http://127.
 curl --noproxy '*' --retry 10 --retry-all-errors --retry-delay 2 -fsS http://127.0.0.1:3100/api/health >/dev/null
 
 echo "[CD] Healthchecks passed."
-[[ -n "$web_quick_url" ]] && echo "[CD] Web Quick Tunnel: ${web_quick_url}"
-[[ -n "$admin_quick_url" ]] && echo "[CD] Admin Quick Tunnel: ${admin_quick_url}"
+if [[ -n "$web_quick_url" ]]; then
+  echo "[CD] Web Quick Tunnel: ${web_quick_url}"
+fi
+if [[ -n "$admin_quick_url" ]]; then
+  echo "[CD] Admin Quick Tunnel: ${admin_quick_url}"
+fi
