@@ -4262,7 +4262,10 @@ fn render_trip_poster_svg(trip: &Value, format: &str, theme: &str, hide_costs: b
     let stats_line = if hide_costs {
         format!("{total_days} ngày • {total_stops} điểm dừng")
     } else {
-        format!("{total_days} ngày • {total_stops} điểm dừng • Dự kiến {total_cost} đ")
+        format!(
+            "{total_days} ngày • {total_stops} điểm dừng • Dự kiến {}",
+            format_vnd(total_cost)
+        )
     };
 
     format!(
@@ -4286,6 +4289,24 @@ fn render_trip_poster_svg(trip: &Value, format: &str, theme: &str, hide_costs: b
     )
 }
 
+fn format_vnd(amount: i64) -> String {
+    let neg = amount < 0;
+    let digits = amount.unsigned_abs().to_string();
+    let mut out = String::with_capacity(digits.len() + digits.len() / 3 + 4);
+    for (i, ch) in digits.chars().rev().enumerate() {
+        if i > 0 && i % 3 == 0 {
+            out.push('.');
+        }
+        out.push(ch);
+    }
+    let formatted: String = out.chars().rev().collect();
+    if neg {
+        format!("-{formatted} ₫")
+    } else {
+        format!("{formatted} ₫")
+    }
+}
+
 async fn handle_trip_poster(req: Request, trip_id: &str) -> Response {
     let state = get_state().await;
     let headers = req.headers().clone();
@@ -4293,10 +4314,7 @@ async fn handle_trip_poster(req: Request, trip_id: &str) -> Response {
         Ok(v) => v,
         Err(resp) => return resp,
     };
-    let user = match require_auth(&state, &headers).await {
-        Ok(u) => u,
-        Err(resp) => return with_rl_headers(resp, 120, rl),
-    };
+    let user = authenticate_request(&state, &headers).await;
 
     let qparams = parse_query_params(req.uri());
     let format = qparams
@@ -4389,20 +4407,25 @@ async fn handle_trip_poster(req: Request, trip_id: &str) -> Response {
         );
     };
 
-    let membership_role: Option<String> = if trip.owner_id == user.id {
-        Some("owner".to_string())
-    } else {
-        sqlx::query("SELECT role FROM trip_members WHERE trip_id = $1 AND user_id = $2 LIMIT 1")
-            .bind(&trip.id)
-            .bind(&user.id)
-            .fetch_optional(state.pool())
-            .await
-            .ok()
-            .flatten()
-            .and_then(|mr| mr.try_get("role").ok())
+    let membership_role: Option<String> = match user.as_ref() {
+        Some(u) if trip.owner_id == u.id => Some("owner".to_string()),
+        Some(u) => {
+            sqlx::query("SELECT role FROM trip_members WHERE trip_id = $1 AND user_id = $2 LIMIT 1")
+                .bind(&trip.id)
+                .bind(&u.id)
+                .fetch_optional(state.pool())
+                .await
+                .ok()
+                .flatten()
+                .and_then(|mr| mr.try_get("role").ok())
+        }
+        None => None,
     };
 
-    let is_member = can_view_trip(Some(&user), &trip, membership_role.as_deref());
+    let is_member = matches!(
+        resolve_trip_role(user.as_ref(), &trip, membership_role.as_deref()).as_str(),
+        "owner" | "editor" | "viewer"
+    ) || user.as_ref().is_some_and(|u| u.role == "admin");
     let mut has_valid_share_token = false;
     if !is_member
         && let (Some(st), Some(stored_hash)) =
@@ -4415,6 +4438,17 @@ async fn handle_trip_poster(req: Request, trip_id: &str) -> Response {
     }
     let is_public = trip.visibility == "public";
     if !is_member && !has_valid_share_token && !is_public {
+        if user.is_none() {
+            return with_rl_headers(
+                api_error(
+                    StatusCode::UNAUTHORIZED,
+                    "UNAUTHORIZED",
+                    "Vui lòng đăng nhập để xem poster chuyến đi này.",
+                ),
+                120,
+                rl,
+            );
+        }
         return with_rl_headers(
             api_error(
                 StatusCode::FORBIDDEN,
@@ -4429,7 +4463,7 @@ async fn handle_trip_poster(req: Request, trip_id: &str) -> Response {
     let mut detail = match hydrate_trip_detail(
         &state,
         &trip,
-        Some(&user),
+        user.as_ref(),
         membership_role.as_deref(),
         false,
     )
@@ -4451,10 +4485,22 @@ async fn handle_trip_poster(req: Request, trip_id: &str) -> Response {
     let svg = render_trip_poster_svg(&detail, &format, &theme, hide_costs);
     let filename = format!("trip-poster-{format}-{theme}.svg");
     let mut resp = (StatusCode::OK, svg).into_response();
-    apply_security_headers(resp.headers_mut(), false);
-    resp.headers_mut().insert(
+    let h = resp.headers_mut();
+    h.insert(
         HeaderName::from_static("content-type"),
         HeaderValue::from_static("image/svg+xml; charset=utf-8"),
+    );
+    h.insert(
+        HeaderName::from_static("content-security-policy"),
+        HeaderValue::from_static("default-src 'none'; sandbox"),
+    );
+    h.insert(
+        HeaderName::from_static("x-content-type-options"),
+        HeaderValue::from_static("nosniff"),
+    );
+    h.insert(
+        HeaderName::from_static("referrer-policy"),
+        HeaderValue::from_static("no-referrer"),
     );
     if let Ok(cd) = HeaderValue::from_str(&format!("inline; filename=\"{filename}\"")) {
         resp.headers_mut()
@@ -4856,4 +4902,35 @@ async fn handle_import_guest(req: Request) -> Response {
         120,
         rl,
     )
+}
+
+#[cfg(test)]
+mod poster_tests {
+    use super::*;
+
+    #[test]
+    fn formats_vnd_with_dot_separators() {
+        assert_eq!(format_vnd(0), "0 ₫");
+        assert_eq!(format_vnd(1500), "1.500 ₫");
+        assert_eq!(format_vnd(1_500_000), "1.500.000 ₫");
+        assert_eq!(format_vnd(-250_000), "-250.000 ₫");
+    }
+
+    #[test]
+    fn poster_svg_formats_vnd_and_respects_hide_costs() {
+        let detail = json!({
+            "name": "Phu Yen",
+            "days": [{
+                "label": "Ngay 1",
+                "title": "Bien",
+                "stops": [{ "startTime": "08:00", "customName": "Bai Xep", "cost": 1_500_000 }]
+            }]
+        });
+        let svg_with_cost = render_trip_poster_svg(&detail, "story", "bien", false);
+        assert!(svg_with_cost.contains("Dự kiến 1.500.000 ₫"));
+
+        let svg_hidden_cost = render_trip_poster_svg(&detail, "story", "bien", true);
+        assert!(!svg_hidden_cost.contains("1.500.000"));
+        assert!(!svg_hidden_cost.contains("Dự kiến"));
+    }
 }
