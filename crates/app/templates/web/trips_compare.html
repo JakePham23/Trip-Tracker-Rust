@@ -56,5 +56,7 @@
     <a class="tt-btn tt-btn-outline tt-btn-sm" href="/trips/public/{{ right.id }}">Xem chi tiết B</a>
   </section>
 </div>
+<section id="tt-compare-widget" class="tt-card" style="margin-top:20px;" data-trip-a="{{ selected_a }}" data-trip-b="{{ selected_b }}"></section>
+<script defer src="/assets/js/widgets/trip-compare.js"></script>
 {% endif %}
 {% endblock %}
