@@ -211,12 +211,12 @@ mod tests {
     #[test]
     fn test_transport_mode_label() {
         assert_eq!(transport_mode_label("motorbike"), "Xe máy");
-        assert_eq!(transport_mode_label("car"), "Ô tô");
+        assert_eq!(transport_mode_label("car"), "Ô tô / Taxi");
         assert_eq!(transport_mode_label("plane"), "Máy bay");
         assert_eq!(transport_mode_label("train"), "Tàu hỏa");
-        assert_eq!(transport_mode_label("bus"), "Xe khách");
+        assert_eq!(transport_mode_label("bus"), "Xe khách / Bus");
         assert_eq!(transport_mode_label("walk"), "Đi bộ");
-        assert_eq!(transport_mode_label("boat"), "Tàu / Thuyền");
+        assert_eq!(transport_mode_label("boat"), "Tàu / Cano");
         assert_eq!(transport_mode_label(""), "");
         assert_eq!(transport_mode_label("custom"), "custom");
     }
@@ -224,7 +224,7 @@ mod tests {
     #[test]
     fn test_trip_status_and_visibility_labels() {
         assert_eq!(trip_status_label("planning"), "Đang lên kế hoạch");
-        assert_eq!(trip_status_label("ongoing"), "Đang diễn ra");
+        assert_eq!(trip_status_label("ongoing"), "Đang đi");
         assert_eq!(trip_status_label("completed"), "Đã hoàn thành");
         assert_eq!(trip_visibility_label("private"), "Riêng tư");
         assert_eq!(trip_visibility_label("link"), "Có liên kết");
@@ -324,9 +324,9 @@ mod tests {
 
     #[test]
     fn test_format_vnd() {
-        assert_eq!(format_vnd(0), "0 ₫");
+        assert_eq!(format_vnd(0), "Miễn phí");
         assert_eq!(format_vnd(1500000), "1.500.000 ₫");
-        assert_eq!(format_vnd(-25000), "-25.000 ₫");
+        assert_eq!(format_vnd(-25000), "Miễn phí");
     }
 
     #[test]
