@@ -271,8 +271,7 @@ impl WebPushClient {
     }
 
     async fn send_single(&self, sub: &PushSubscriptionRow, payload_bytes: &[u8]) -> DeliveryOutcome {
-        let is_safe = notifications_rs::port::is_safe_web_push_endpoint(sub.endpoint.clone())
-            .unwrap_or(false);
+        let is_safe = crate::shared::is_safe_web_push_endpoint(&sub.endpoint);
         if !is_safe {
             return DeliveryOutcome::SkippedUnsafe;
         }

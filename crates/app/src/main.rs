@@ -3,6 +3,7 @@ mod api;
 mod http;
 mod mail;
 mod services;
+pub mod shared;
 mod state;
 mod ui;
 mod worker;

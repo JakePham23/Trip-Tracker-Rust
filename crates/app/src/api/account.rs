@@ -7,7 +7,6 @@ use axum::response::Response;
 use chrono::{DateTime, SecondsFormat, Utc};
 use serde_json::{Value, json};
 use sqlx::Row;
-use url::Url;
 use uuid::Uuid;
 
 use crate::http::{
@@ -33,17 +32,7 @@ fn is_email_verification_required() -> bool {
 }
 
 pub fn is_safe_avatar_url(raw: &str) -> bool {
-    let trimmed = raw.trim();
-    if trimmed.is_empty() || trimmed.len() > 500 {
-        return false;
-    }
-    if trimmed.starts_with("/api/media/") || trimmed.starts_with("/seed-images/") {
-        return !trimmed.contains("..");
-    }
-    let Ok(parsed) = Url::parse(trimmed) else {
-        return false;
-    };
-    parsed.scheme() == "https" && parsed.username().is_empty() && parsed.password().is_none()
+    crate::shared::is_safe_avatar_url(raw)
 }
 
 pub fn is_valid_username(raw: &str) -> bool {

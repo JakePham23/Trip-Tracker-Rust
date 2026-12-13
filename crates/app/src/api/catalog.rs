@@ -225,60 +225,20 @@ fn db_err(err: sqlx::Error) -> Response {
     )
 }
 
-fn normalize_vi_char(c: char) -> char {
-    match c {
-        'à' | 'á' | 'ạ' | 'ả' | 'ã' | 'â' | 'ầ' | 'ấ' | 'ậ' | 'ẩ' | 'ẫ' | 'ă' | 'ằ' | 'ắ' | 'ặ'
-        | 'ẳ' | 'ẵ' => 'a',
-        'è' | 'é' | 'ẹ' | 'ẻ' | 'ẽ' | 'ê' | 'ề' | 'ế' | 'ệ' | 'ể' | 'ễ' => 'e',
-        'ì' | 'í' | 'ị' | 'ỉ' | 'ĩ' => 'i',
-        'ò' | 'ó' | 'ọ' | 'ỏ' | 'õ' | 'ô' | 'ồ' | 'ố' | 'ộ' | 'ổ' | 'ỗ' | 'ơ' | 'ờ' | 'ớ' | 'ợ'
-        | 'ở' | 'ỡ' => 'o',
-        'ù' | 'ú' | 'ụ' | 'ủ' | 'ũ' | 'ư' | 'ừ' | 'ứ' | 'ự' | 'ử' | 'ữ' => 'u',
-        'ỳ' | 'ý' | 'ỵ' | 'ỷ' | 'ỹ' => 'y',
-        'đ' => 'd',
-        _ => c,
-    }
-}
-
 fn normalize_vietnamese_search(input: &str) -> String {
-    let mut out = String::with_capacity(input.len());
-    let mut prev_space = true;
-    for ch in input.trim().to_lowercase().chars() {
-        let mapped = normalize_vi_char(ch);
-        if mapped.is_alphanumeric() {
-            out.push(mapped);
-            prev_space = false;
-        } else if !prev_space {
-            out.push(' ');
-            prev_space = true;
-        }
-    }
-    out.trim().to_string()
+    crate::shared::normalize_vietnamese_search(input)
 }
 
 fn slugify_vi(input: &str, fallback: &str) -> String {
-    let norm = normalize_vietnamese_search(input);
-    let slug: String = norm.split_whitespace().collect::<Vec<_>>().join("-");
-    if slug.is_empty() {
-        fallback.to_string()
-    } else {
-        slug
-    }
+    crate::shared::slugify_vi(input, fallback, None)
 }
 
 fn build_region_search_text(name: &str, merged: Option<&str>, aka: Option<&str>) -> String {
-    let joined = [Some(name), merged, aka]
-        .into_iter()
-        .flatten()
-        .collect::<Vec<_>>()
-        .join(" ");
-    normalize_vietnamese_search(&joined)
+    crate::shared::build_region_search_text(name, merged, aka)
 }
 
 fn build_place_search_text(name: &str, area: &str, description: &str, tags: &[String]) -> String {
-    let tags_joined = tags.join(" ");
-    let joined = format!("{name} {area} {description} {tags_joined}");
-    normalize_vietnamese_search(&joined)
+    crate::shared::build_place_search_text(name, area, description, tags)
 }
 
 fn iso(dt: DateTime<Utc>) -> String {
@@ -3407,14 +3367,7 @@ async fn handle_place_publish(
 // ─── Recommendations ──────────────────────────────────────────────────────────
 
 fn haversine_m(lat1: f64, lng1: f64, lat2: f64, lng2: f64) -> f64 {
-    let d_lat = (lat2 - lat1).to_radians();
-    let d_lng = (lng2 - lng1).to_radians();
-    let r_lat1 = lat1.to_radians();
-    let r_lat2 = lat2.to_radians();
-    let a = (d_lat / 2.0).sin().powi(2) + r_lat1.cos() * r_lat2.cos() * (d_lng / 2.0).sin().powi(2);
-    let clamped = a.clamp(0.0, 1.0);
-    let c = 2.0 * clamped.sqrt().atan2((1.0 - clamped).sqrt());
-    EARTH_RADIUS_METERS * c
+    crate::shared::haversine_m(lat1, lng1, lat2, lng2)
 }
 
 async fn compute_nearby_places(

@@ -309,19 +309,7 @@ fn is_in_quiet_hours(minutes_of_day: i32, start: i32, end: i32) -> bool {
 }
 
 fn zoned_local_to_utc_ms(date_ymd: &str, hhmm: &str, tz: &str) -> Option<i64> {
-    let val = time_rs::port::zoned_local_to_utc_date(
-        date_ymd.to_string(),
-        hhmm.to_string(),
-        tz.to_string(),
-    )
-    .ok()
-    .flatten()?;
-    if let Some(ms) = val.as_f64() {
-        return Some(ms as i64);
-    }
-    val.as_str()
-        .and_then(|s| DateTime::parse_from_rfc3339(s).ok())
-        .map(|dt| dt.timestamp_millis())
+    crate::shared::zoned_local_to_utc(date_ymd, hhmm, tz).map(|dt| dt.timestamp_millis())
 }
 
 fn utc_ms_to_local_date_and_minutes(utc_ms: i64, tz: &str) -> (String, i32) {
@@ -601,9 +589,7 @@ pub(crate) async fn run_reminders_scan_with_summary(
                     (Some(d), Some(f)) if d >= 18 * 60 && f < d
                 );
                 let dep_ymd = if is_night_before {
-                    time_rs::port::add_days_ymd(start_ymd.clone(), -1.0)
-                        .ok()
-                        .flatten()
+                    crate::shared::add_days_ymd(&start_ymd, -1)
                 } else {
                     Some(start_ymd.clone())
                 };
@@ -645,9 +631,7 @@ pub(crate) async fn run_reminders_scan_with_summary(
             if settings.before_stop_enabled {
                 for (day_idx, (day_id, _pos)) in trip_days.iter().enumerate() {
                     let Some(day_ymd) =
-                        time_rs::port::add_days_ymd(start_ymd.clone(), day_idx as f64)
-                            .ok()
-                            .flatten()
+                        crate::shared::add_days_ymd(&start_ymd, day_idx as i64)
                     else {
                         continue;
                     };

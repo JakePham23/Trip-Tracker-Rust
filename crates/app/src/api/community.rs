@@ -4,11 +4,8 @@ use axum::body::to_bytes;
 use axum::extract::Request;
 use axum::http::{HeaderName, HeaderValue, Method, StatusCode};
 use axum::response::{IntoResponse, Response};
-use base64::Engine as _;
-use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use chrono::{DateTime, Datelike, Duration as ChronoDuration, Utc};
 use rand::RngCore;
-use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use sqlx::Row;
@@ -189,52 +186,11 @@ fn is_moderator_or_admin(user: &AuthUser) -> bool {
 }
 
 fn normalize_vi(input: &str) -> String {
-    let mut out = String::with_capacity(input.len());
-    for ch in input.chars() {
-        let mapped = match ch {
-            'á' | 'à' | 'ả' | 'ã' | 'ạ' | 'ă' | 'ắ' | 'ằ' | 'ẳ' | 'ẵ' | 'ặ' | 'â' | 'ấ' | 'ầ'
-            | 'ẩ' | 'ẫ' | 'ậ' | 'Á' | 'À' | 'Ả' | 'Ã' | 'Ạ' | 'Ă' | 'Ắ' | 'Ằ' | 'Ẳ' | 'Ẵ' | 'Ặ'
-            | 'Â' | 'Ấ' | 'Ầ' | 'Ẩ' | 'Ẫ' | 'Ậ' => 'a',
-            'é' | 'è' | 'ẻ' | 'ẽ' | 'ẹ' | 'ê' | 'ế' | 'ề' | 'ể' | 'ễ' | 'ệ' | 'É' | 'È' | 'Ẻ'
-            | 'Ẽ' | 'Ẹ' | 'Ê' | 'Ế' | 'Ề' | 'Ể' | 'Ễ' | 'Ệ' => 'e',
-            'í' | 'ì' | 'ỉ' | 'ĩ' | 'ị' | 'Í' | 'Ì' | 'Ỉ' | 'Ĩ' | 'Ị' => 'i',
-            'ó' | 'ò' | 'ỏ' | 'õ' | 'ọ' | 'ô' | 'ố' | 'ồ' | 'ổ' | 'ỗ' | 'ộ' | 'ơ' | 'ớ' | 'ờ'
-            | 'ở' | 'ỡ' | 'ợ' | 'Ó' | 'Ò' | 'Ỏ' | 'Õ' | 'Ọ' | 'Ô' | 'Ố' | 'Ồ' | 'Ổ' | 'Ỗ' | 'Ộ'
-            | 'Ơ' | 'Ớ' | 'Ờ' | 'Ở' | 'Ỡ' | 'Ợ' => 'o',
-            'ú' | 'ù' | 'ủ' | 'ũ' | 'ụ' | 'ư' | 'ứ' | 'ừ' | 'ử' | 'ữ' | 'ự' | 'Ú' | 'Ù' | 'Ủ'
-            | 'Ũ' | 'Ụ' | 'Ư' | 'Ứ' | 'Ừ' | 'Ử' | 'Ữ' | 'Ự' => 'u',
-            'ý' | 'ỳ' | 'ỷ' | 'ỹ' | 'ỵ' | 'Ý' | 'Ỳ' | 'Ỷ' | 'Ỹ' | 'Ỵ' => 'y',
-            'đ' | 'Đ' => 'd',
-            other => other,
-        };
-        for lc in mapped.to_lowercase() {
-            out.push(lc);
-        }
-    }
-    out.split_whitespace().collect::<Vec<_>>().join(" ")
+    crate::shared::normalize_vietnamese_search(input)
 }
 
 fn slugify_vi(input: &str, fallback: &str) -> String {
-    let norm = normalize_vi(input);
-    let mut slug = String::new();
-    let mut prev_dash = false;
-    for ch in norm.chars() {
-        if ch.is_ascii_alphanumeric() {
-            slug.push(ch);
-            prev_dash = false;
-        } else if !prev_dash && !slug.is_empty() {
-            slug.push('-');
-            prev_dash = true;
-        }
-    }
-    while slug.ends_with('-') {
-        slug.pop();
-    }
-    if slug.is_empty() {
-        fallback.to_string()
-    } else {
-        slug.chars().take(80).collect()
-    }
+    crate::shared::slugify_vi(input, fallback, Some(80))
 }
 
 fn extract_plain_text_from_tiptap(node: &Value) -> String {
@@ -294,24 +250,8 @@ fn count_urls_in_text(text: &str) -> usize {
         .count()
 }
 
-fn detect_explore_spam_text(text: &str) -> Option<&'static str> {
-    let lower = normalize_vi(text);
-    const SPAM_PATTERNS: &[&str] = &[
-        "ca do",
-        "nha cai",
-        "casino",
-        "slot game",
-        "vay von nhanh",
-        "ban sim so dep",
-        "telegram @",
-        "zalo 09",
-    ];
-    for pat in SPAM_PATTERNS {
-        if lower.contains(pat) {
-            return Some("Nội dung có dấu hiệu quảng cáo hoặc tin rác không phù hợp.");
-        }
-    }
-    None
+fn detect_explore_spam_text(text: &str) -> Option<String> {
+    crate::shared::detect_explore_spam_text(text)
 }
 
 fn estimate_read_time_minutes(plain_text: &str) -> i64 {
@@ -363,33 +303,10 @@ fn short_prefixed_id(prefix: &str) -> String {
     format!("{prefix}_{}", &raw[..20])
 }
 
-#[derive(Debug, Deserialize, Serialize)]
-#[serde(rename_all = "camelCase")]
-struct ExploreCursor {
-    v: u8,
-    sort: String,
-    #[serde(default)]
-    hot_score: Option<i32>,
-    published_at: String,
-    id: String,
-}
-
-fn decode_explore_cursor(raw: &str, expected_sort: &str) -> Option<ExploreCursor> {
-    let decoded = URL_SAFE_NO_PAD.decode(raw.as_bytes()).ok()?;
-    let payload: ExploreCursor = serde_json::from_slice(&decoded).ok()?;
-    if payload.v != 1 || payload.sort != expected_sort || payload.id.trim().is_empty() {
-        return None;
-    }
-    DateTime::parse_from_rfc3339(&payload.published_at).ok()?;
-    if expected_sort == "hot" && payload.hot_score.is_none() {
-        return None;
-    }
-    Some(payload)
-}
+use crate::shared::{ExploreCursor, decode_explore_cursor};
 
 fn encode_explore_cursor(cursor: &ExploreCursor) -> String {
-    let json_bytes = serde_json::to_vec(cursor).unwrap_or_default();
-    URL_SAFE_NO_PAD.encode(json_bytes)
+    crate::shared::encode_explore_cursor(cursor).unwrap_or_default()
 }
 
 async fn list_popular_tags(state: &AppState, limit: i64) -> Vec<Value> {
@@ -1427,7 +1344,7 @@ async fn handle_posts_create(req: Request) -> Response {
         );
     }
     if let Some(spam_msg) = detect_explore_spam_text(&format!("{title} {excerpt} {plain_text}")) {
-        return api_error(StatusCode::BAD_REQUEST, "VALIDATION_ERROR", spam_msg);
+        return api_error(StatusCode::BAD_REQUEST, "VALIDATION_ERROR", &spam_msg);
     }
 
     let norm_plain = normalize_vi(&plain_text);
