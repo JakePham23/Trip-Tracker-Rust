@@ -13,21 +13,7 @@ pub(crate) fn category_label(cat: &str) -> String {
     }
 }
 
-pub(crate) fn format_vnd(amount: i64) -> String {
-    if amount <= 0 {
-        return "Miễn phí".to_string();
-    }
-    let s = amount.to_string();
-    let mut out = String::with_capacity(s.len() + s.len() / 3 + 4);
-    for (i, ch) in s.chars().rev().enumerate() {
-        if i > 0 && i % 3 == 0 {
-            out.push('.');
-        }
-        out.push(ch);
-    }
-    let formatted: String = out.chars().rev().collect();
-    format!("{formatted} ₫")
-}
+pub(crate) use crate::shared::format_vnd_or_free as format_vnd;
 
 pub(crate) fn trip_status_label(status: &str) -> String {
     match status {

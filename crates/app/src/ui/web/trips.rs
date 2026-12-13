@@ -615,9 +615,7 @@ pub(crate) async fn load_trip_days(state: &AppState, trip_id: &str, hide_costs: 
             } else {
                 format!("{stop_name} {place_area}")
             };
-            let encoded: String =
-                url::form_urlencoded::byte_serialize(query_raw.as_bytes()).collect();
-            format!("https://www.google.com/maps/search/?api=1&query={encoded}")
+            crate::shared::build_google_maps_url(&query_raw)
         };
         let transport_mode: String = s.try_get("transport_mode").unwrap_or_default();
         let entry = stops_by_day.entry(day_id).or_default();

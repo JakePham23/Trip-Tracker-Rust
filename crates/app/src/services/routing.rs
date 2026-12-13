@@ -12,14 +12,7 @@ pub const EARTH_RADIUS_METERS: f64 = 6_371_000.0;
 const OSRM_MAX_TABLE_COORDS: usize = 25;
 
 pub fn haversine_m(lat1: f64, lng1: f64, lat2: f64, lng2: f64) -> f64 {
-    let d_lat = (lat2 - lat1).to_radians();
-    let d_lng = (lng2 - lng1).to_radians();
-    let r_lat1 = lat1.to_radians();
-    let r_lat2 = lat2.to_radians();
-    let a = (d_lat / 2.0).sin().powi(2) + r_lat1.cos() * r_lat2.cos() * (d_lng / 2.0).sin().powi(2);
-    let clamped = a.clamp(0.0, 1.0);
-    let c = 2.0 * clamped.sqrt().atan2((1.0 - clamped).sqrt());
-    EARTH_RADIUS_METERS * c
+    crate::shared::haversine_m(lat1, lng1, lat2, lng2)
 }
 
 pub fn round_coord(val: f64, decimals: i32) -> f64 {

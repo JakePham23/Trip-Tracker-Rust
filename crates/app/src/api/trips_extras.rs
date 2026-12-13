@@ -336,21 +336,7 @@ fn db_err(err: sqlx::Error) -> Response {
 }
 
 fn format_vnd(amount: i64) -> String {
-    let neg = amount < 0;
-    let digits = amount.abs().to_string();
-    let mut out = String::with_capacity(digits.len() + digits.len() / 3 + 4);
-    for (i, ch) in digits.chars().rev().enumerate() {
-        if i > 0 && i % 3 == 0 {
-            out.push('.');
-        }
-        out.push(ch);
-    }
-    let formatted: String = out.chars().rev().collect();
-    if neg {
-        format!("-{formatted} ₫")
-    } else {
-        format!("{formatted} ₫")
-    }
+    crate::shared::format_vnd_currency(amount)
 }
 
 // ─── Trip Loading & Authorization ────────────────────────────────────────────
@@ -962,14 +948,9 @@ fn parse_expense_input(body: &Value) -> Result<ParsedExpenseInput, Response> {
                 "Danh sách thành viên chia đều không được trùng lặp.",
             ));
         }
-        let n = p_ids.len() as i32;
-        let base = amount_i32 / n;
-        let rem = amount_i32 - base * n;
-        p_ids
-            .into_iter()
-            .enumerate()
-            .map(|(i, uid)| (uid, base + if (i as i32) < rem { 1 } else { 0 }))
-            .collect()
+        crate::shared::split_expense_equal(amount_i32 as i64, &p_ids).map_err(|msg| {
+            api_error(StatusCode::BAD_REQUEST, "VALIDATION_ERROR", &msg)
+        })?
     } else {
         let arr = body
             .get("splits")

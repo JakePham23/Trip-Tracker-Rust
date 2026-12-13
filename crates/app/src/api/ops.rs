@@ -1924,55 +1924,7 @@ async fn handle_notifications_test(req: Request) -> Response {
 }
 
 fn is_safe_web_push_endpoint(raw_url: &str) -> bool {
-    let trimmed = raw_url.trim();
-    if trimmed.is_empty() || trimmed.len() > 2048 {
-        return false;
-    }
-    let Ok(parsed) = Url::parse(trimmed) else {
-        return false;
-    };
-    if parsed.scheme() != "https" || !parsed.username().is_empty() || parsed.password().is_some() {
-        return false;
-    }
-    let Some(raw_host) = parsed.host_str() else {
-        return false;
-    };
-    let host = raw_host
-        .trim_matches(|c| c == '[' || c == ']')
-        .to_ascii_lowercase();
-    if host.is_empty()
-        || host == "localhost"
-        || host.ends_with(".localhost")
-        || host.ends_with(".local")
-    {
-        return false;
-    }
-    if host == "::1"
-        || host == "::"
-        || (host.contains(':')
-            && (host.starts_with("fc") || host.starts_with("fd") || host.starts_with("fe80")))
-    {
-        return false;
-    }
-    if let Ok(ipv4) = host.parse::<std::net::Ipv4Addr>() {
-        let [a, b, _, _] = ipv4.octets();
-        if a == 0 || a == 10 || a == 127 {
-            return false;
-        }
-        if a == 169 && b == 254 {
-            return false;
-        }
-        if a == 172 && (16..=31).contains(&b) {
-            return false;
-        }
-        if a == 192 && b == 168 {
-            return false;
-        }
-        if a == 100 && (64..=127).contains(&b) {
-            return false;
-        }
-    }
-    host.contains('.')
+    crate::shared::is_safe_web_push_endpoint(raw_url)
 }
 
 async fn handle_push_subscriptions_post(req: Request) -> Response {

@@ -8,7 +8,7 @@ use axum::extract::Request;
 use axum::http::{HeaderMap, HeaderName, HeaderValue, StatusCode};
 use axum::response::sse::{Event, KeepAlive, Sse};
 use axum::response::{IntoResponse, Response};
-use chrono::{DateTime, NaiveDate, Utc};
+use chrono::{DateTime, Utc};
 use serde_json::{Map, Value, json};
 use sha2::{Digest, Sha256};
 use sqlx::{Postgres, Row, Transaction};
@@ -205,45 +205,15 @@ fn constant_time_eq(a: &str, b: &str) -> bool {
 }
 
 fn haversine_km(lat1: f64, lng1: f64, lat2: f64, lng2: f64) -> f64 {
-    let r = 6371.0_f64;
-    let d_lat = (lat2 - lat1).to_radians();
-    let d_lng = (lng2 - lng1).to_radians();
-    let a = (d_lat / 2.0).sin().powi(2)
-        + lat1.to_radians().cos() * lat2.to_radians().cos() * (d_lng / 2.0).sin().powi(2);
-    let c = 2.0 * a.sqrt().atan2((1.0 - a).sqrt());
-    r * c
+    crate::shared::haversine_km(lat1, lng1, lat2, lng2)
 }
 
 fn add_days_ymd(ymd: &str, offset: i64) -> Option<String> {
-    let date = NaiveDate::parse_from_str(ymd, "%Y-%m-%d").ok()?;
-    let next = date.checked_add_signed(chrono::Duration::days(offset))?;
-    Some(next.format("%Y-%m-%d").to_string())
+    crate::shared::add_days_ymd(ymd, offset)
 }
 
 fn normalize_vietnamese_search(input: &str) -> String {
-    let lower = input.to_lowercase();
-    let mut out = String::with_capacity(lower.len());
-    for ch in lower.chars() {
-        let mapped = match ch {
-            'à' | 'á' | 'ạ' | 'ả' | 'ã' | 'â' | 'ầ' | 'ấ' | 'ậ' | 'ẩ' | 'ẫ' | 'ă' | 'ằ' | 'ắ'
-            | 'ặ' | 'ẳ' | 'ẵ' => 'a',
-            'è' | 'é' | 'ẹ' | 'ẻ' | 'ẽ' | 'ê' | 'ề' | 'ế' | 'ệ' | 'ể' | 'ễ' => {
-                'e'
-            }
-            'ì' | 'í' | 'ị' | 'ỉ' | 'ĩ' => 'i',
-            'ò' | 'ó' | 'ọ' | 'ỏ' | 'õ' | 'ô' | 'ồ' | 'ố' | 'ộ' | 'ổ' | 'ỗ' | 'ơ' | 'ờ' | 'ớ'
-            | 'ợ' | 'ở' | 'ỡ' => 'o',
-            'ù' | 'ú' | 'ụ' | 'ủ' | 'ũ' | 'ư' | 'ừ' | 'ứ' | 'ự' | 'ử' | 'ữ' => {
-                'u'
-            }
-            'ỳ' | 'ý' | 'ỵ' | 'ỷ' | 'ỹ' => 'y',
-            'đ' => 'd',
-            c if c.is_ascii_alphanumeric() || c.is_whitespace() => c,
-            _ => ' ',
-        };
-        out.push(mapped);
-    }
-    out.split_whitespace().collect::<Vec<_>>().join(" ")
+    crate::shared::normalize_vietnamese_search(input)
 }
 
 fn purpose_label_vi(purpose: &str) -> &'static str {
@@ -4527,21 +4497,7 @@ fn render_trip_poster_svg(trip: &Value, format: &str, theme: &str, hide_costs: b
 }
 
 fn format_vnd(amount: i64) -> String {
-    let neg = amount < 0;
-    let digits = amount.unsigned_abs().to_string();
-    let mut out = String::with_capacity(digits.len() + digits.len() / 3 + 4);
-    for (i, ch) in digits.chars().rev().enumerate() {
-        if i > 0 && i % 3 == 0 {
-            out.push('.');
-        }
-        out.push(ch);
-    }
-    let formatted: String = out.chars().rev().collect();
-    if neg {
-        format!("-{formatted} ₫")
-    } else {
-        format!("{formatted} ₫")
-    }
+    crate::shared::format_vnd_currency(amount)
 }
 
 async fn handle_trip_poster(req: Request, trip_id: &str) -> Response {

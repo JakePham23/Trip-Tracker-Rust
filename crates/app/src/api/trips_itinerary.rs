@@ -5,7 +5,7 @@ use axum::body::to_bytes;
 use axum::extract::Request;
 use axum::http::{HeaderMap, Method, StatusCode};
 use axum::response::Response;
-use chrono::{DateTime, Duration as ChronoDuration, NaiveDate, Utc};
+use chrono::{DateTime, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sqlx::{PgPool, Postgres, Row, Transaction};
@@ -264,23 +264,11 @@ fn is_valid_safe_http_url(s: &str) -> bool {
 }
 
 fn add_days_ymd(ymd: &str, delta: i64) -> Option<String> {
-    let d = NaiveDate::parse_from_str(ymd, "%Y-%m-%d").ok()?;
-    let next = d.checked_add_signed(ChronoDuration::days(delta))?;
-    Some(next.format("%Y-%m-%d").to_string())
+    crate::shared::add_days_ymd(ymd, delta)
 }
 
 fn shift_hhmm_time(hhmm: &str, delta_minutes: i32) -> String {
-    let mut parts = hhmm.split(':');
-    let h = parts
-        .next()
-        .and_then(|s| s.parse::<i32>().ok())
-        .unwrap_or(0);
-    let m = parts
-        .next()
-        .and_then(|s| s.parse::<i32>().ok())
-        .unwrap_or(0);
-    let total = (h * 60 + m + delta_minutes).clamp(0, 23 * 60 + 59);
-    format!("{:02}:{:02}", total / 60, total % 60)
+    crate::shared::shift_hhmm_time(hhmm, delta_minutes)
 }
 
 fn opt_trimmed_str(val: Option<&Value>) -> Option<Option<String>> {
@@ -5530,12 +5518,7 @@ fn normalize_vi_search(s: &str) -> String {
 }
 
 fn haversine_km(lat1: f64, lng1: f64, lat2: f64, lng2: f64) -> f64 {
-    let r = 6371.0_f64;
-    let d_lat = (lat2 - lat1).to_radians();
-    let d_lng = (lng2 - lng1).to_radians();
-    let a = (d_lat / 2.0).sin().powi(2)
-        + lat1.to_radians().cos() * lat2.to_radians().cos() * (d_lng / 2.0).sin().powi(2);
-    2.0 * r * a.sqrt().atan2((1.0 - a).sqrt())
+    crate::shared::haversine_km(lat1, lng1, lat2, lng2)
 }
 
 struct CanonicalCluster {

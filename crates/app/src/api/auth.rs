@@ -46,59 +46,6 @@ const GOOGLE_OAUTH_VERIFIER_COOKIE: &str = "trip_oauth_verifier";
 const GOOGLE_OAUTH_NEXT_COOKIE: &str = "trip_oauth_next";
 const GOOGLE_OAUTH_COOKIE_MAX_AGE_SECS: i64 = 10 * 60;
 
-const COMMON_WEAK_PASSWORDS: &[&str] = &[
-    "1234567890",
-    "12345678901",
-    "123456789012",
-    "0123456789",
-    "0987654321",
-    "9876543210",
-    "1111111111",
-    "0000000000",
-    "password123",
-    "password1234",
-    "password12345",
-    "qwerty1234",
-    "qwerty12345",
-    "qwertyuiop",
-    "asdfghjkl1",
-    "iloveyou123",
-    "admin12345",
-    "admin123456",
-    "welcome123",
-    "welcome1234",
-    "letmein123",
-    "letmein1234",
-    "abc1234567",
-    "abcd123456",
-    "abcdef1234",
-    "matkhau123",
-    "matkhau1234",
-    "matkhau12345",
-    "khongcomatkhau",
-    "triptracker",
-    "triptracker123",
-    "vietnam123",
-    "vietnam1234",
-    "saigon1234",
-    "hanoi12345",
-    "nhatrang123",
-    "phuyen1234",
-    "passw0rd123",
-    "p@ssword123",
-    "changeme123",
-    "default123",
-    "monkey1234",
-    "dragon1234",
-    "football123",
-    "baseball123",
-    "sunshine123",
-    "princess123",
-    "superman123",
-    "trustno123",
-    "zaq12wsxcde3",
-];
-
 #[derive(Debug, Clone)]
 struct RequestMeta {
     ip_prefix: String,
@@ -744,15 +691,7 @@ fn is_valid_username(s: &str) -> bool {
 }
 
 fn is_common_weak_password(password: &str) -> bool {
-    let normalized = password.trim().to_ascii_lowercase();
-    if COMMON_WEAK_PASSWORDS.contains(&normalized.as_str()) {
-        return true;
-    }
-    let mut chars = normalized.chars();
-    if let Some(first) = chars.next() {
-        return chars.all(|c| c == first);
-    }
-    false
+    crate::shared::is_common_weak_password(password)
 }
 
 fn validate_email_field(val: Option<&Value>, path: &str) -> Result<String, ValidationField> {
