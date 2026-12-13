@@ -7,7 +7,7 @@ use sqlx::Row;
 use crate::http::authenticate_request;
 use crate::state::{AppState, get_state};
 
-use super::catalog::{TagChip, load_explore_posts};
+use super::catalog::{ExplorePostsQuery, TagChip, load_explore_posts};
 use super::format::{place_thumb_url, post_kind_label, trip_purpose_label};
 use super::{auth_ctx, not_found_response, render_html, render_private_html};
 
@@ -119,7 +119,19 @@ pub(crate) fn post_card_from_row(r: sqlx::postgres::PgRow) -> Option<PostCard> {
 }
 
 pub(crate) async fn load_recent_posts(state: &AppState, q: &str, limit: i64) -> Vec<PostCard> {
-    load_explore_posts(state, q, "", "newest", "", "", "", limit).await
+    load_explore_posts(
+        state,
+        ExplorePostsQuery {
+            q,
+            kind: "",
+            sort: "newest",
+            region: "",
+            purpose: "",
+            tag: "",
+            limit,
+        },
+    )
+    .await
 }
 
 

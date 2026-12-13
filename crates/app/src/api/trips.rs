@@ -27,10 +27,11 @@ const MAX_GUEST_IMPORT_BYTES: usize = 2 * 1024 * 1024;
 const DEFAULT_TIMEZONE: &str = "Asia/Ho_Chi_Minh";
 const MISSING_SEED_PLACE_ID: &str = "sys-place-py-nui-chop-chai";
 
+type PresenceMap = HashMap<String, HashMap<String, (Value, std::time::Instant)>>;
+
 static POPULAR_TRIPS_DATASET_JSON: &str = include_str!("../../assets/popular-trips-v1.json");
 static POPULAR_TRIPS_CACHE: OnceLock<Value> = OnceLock::new();
-static TRIP_PRESENCE: OnceLock<Mutex<HashMap<String, HashMap<String, (Value, std::time::Instant)>>>> =
-    OnceLock::new();
+static TRIP_PRESENCE: OnceLock<Mutex<PresenceMap>> = OnceLock::new();
 const PRESENCE_TTL: std::time::Duration = std::time::Duration::from_secs(90);
 
 fn popular_trips_dataset() -> &'static Value {
@@ -39,11 +40,11 @@ fn popular_trips_dataset() -> &'static Value {
     })
 }
 
-fn presence_store() -> &'static Mutex<HashMap<String, HashMap<String, (Value, std::time::Instant)>>> {
+fn presence_store() -> &'static Mutex<PresenceMap> {
     TRIP_PRESENCE.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
-fn evict_stale_presence(guard: &mut HashMap<String, HashMap<String, (Value, std::time::Instant)>>) {
+fn evict_stale_presence(guard: &mut PresenceMap) {
     let now = std::time::Instant::now();
     guard.retain(|_, trip_map| {
         trip_map.retain(|_, (_, seen_at)| now.duration_since(*seen_at) <= PRESENCE_TTL);

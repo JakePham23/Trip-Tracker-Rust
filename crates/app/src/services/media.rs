@@ -287,8 +287,7 @@ fn font_bold() -> Result<&'static FontRef<'static>, String> {
 }
 
 fn normalize_nfc(text: &str) -> String {
-    text.trim()
-        .split_whitespace()
+    text.split_whitespace()
         .collect::<Vec<_>>()
         .join(" ")
         .nfc()

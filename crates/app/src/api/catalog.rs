@@ -25,7 +25,6 @@ use crate::state::{AppState, get_state};
 type HmacSha256 = Hmac<Sha256>;
 
 const ANONYMOUS_PLACES_MAX_DEPTH: i64 = 240;
-const EARTH_RADIUS_METERS: f64 = 6_371_000.0;
 const MAX_BODY_BYTES: usize = 1024 * 1024;
 
 pub async fn handle(route_key: &str, params: HashMap<String, String>, req: Request) -> Response {
