@@ -589,7 +589,7 @@ pub(crate) async fn run_reminders_scan_with_summary(
                     (Some(d), Some(f)) if d >= 18 * 60 && f < d
                 );
                 let dep_ymd = if is_night_before {
-                    crate::shared::add_days_ymd(&start_ymd, -1)
+                    crate::shared::add_days_ymd(start_ymd, -1)
                 } else {
                     Some(start_ymd.clone())
                 };
@@ -631,7 +631,7 @@ pub(crate) async fn run_reminders_scan_with_summary(
             if settings.before_stop_enabled {
                 for (day_idx, (day_id, _pos)) in trip_days.iter().enumerate() {
                     let Some(day_ymd) =
-                        crate::shared::add_days_ymd(&start_ymd, day_idx as i64)
+                        crate::shared::add_days_ymd(start_ymd, day_idx as i64)
                     else {
                         continue;
                     };

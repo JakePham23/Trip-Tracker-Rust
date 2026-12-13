@@ -358,41 +358,45 @@ pub(crate) fn build_places_map_json(title: &str, places: &[PlaceCard]) -> (bool,
     (has_map, safe_json_script(&payload))
 }
 
+pub(crate) struct ExplorePostsQuery<'a> {
+    pub q: &'a str,
+    pub kind: &'a str,
+    pub sort: &'a str,
+    pub region: &'a str,
+    pub purpose: &'a str,
+    pub tag: &'a str,
+    pub limit: i64,
+}
+
 pub(crate) async fn load_explore_posts(
     state: &AppState,
-    q: &str,
-    kind: &str,
-    sort: &str,
-    region: &str,
-    purpose: &str,
-    tag: &str,
-    limit: i64,
+    filter: ExplorePostsQuery<'_>,
 ) -> Vec<PostCard> {
-    let pattern = if q.trim().is_empty() {
+    let pattern = if filter.q.trim().is_empty() {
         None
     } else {
-        Some(format!("%{}%", q.trim()))
+        Some(format!("%{}%", filter.q.trim()))
     };
-    let kind_opt = match kind.trim() {
-        "trip_share" | "place_story" => Some(kind.trim().to_string()),
+    let kind_opt = match filter.kind.trim() {
+        "trip_share" | "place_story" => Some(filter.kind.trim().to_string()),
         _ => None,
     };
-    let region_opt = if region.trim().is_empty() {
+    let region_opt = if filter.region.trim().is_empty() {
         None
     } else {
-        Some(region.trim().to_string())
+        Some(filter.region.trim().to_string())
     };
-    let purpose_opt = if purpose.trim().is_empty() {
+    let purpose_opt = if filter.purpose.trim().is_empty() {
         None
     } else {
-        Some(purpose.trim().to_string())
+        Some(filter.purpose.trim().to_string())
     };
-    let tag_opt = if tag.trim().is_empty() {
+    let tag_opt = if filter.tag.trim().is_empty() {
         None
     } else {
-        Some(tag.trim().to_string())
+        Some(filter.tag.trim().to_string())
     };
-    let order_clause = if sort == "hot" {
+    let order_clause = if filter.sort == "hot" {
         "p.hot_score DESC, p.created_at DESC"
     } else {
         "p.created_at DESC"
@@ -438,7 +442,7 @@ pub(crate) async fn load_explore_posts(
         .bind(region_opt)
         .bind(purpose_opt)
         .bind(tag_opt)
-        .bind(limit)
+        .bind(filter.limit)
         .fetch_all(state.pool())
         .await
         .unwrap_or_default()
@@ -516,13 +520,15 @@ pub(crate) async fn explore_handler(headers: HeaderMap, Query(q): Query<SearchQu
     let regions = load_regions(&state).await;
     let posts = load_explore_posts(
         &state,
-        &query,
-        &selected_kind,
-        &selected_sort,
-        &selected_region,
-        &selected_purpose,
-        &selected_tag,
-        18,
+        ExplorePostsQuery {
+            q: &query,
+            kind: &selected_kind,
+            sort: &selected_sort,
+            region: &selected_region,
+            purpose: &selected_purpose,
+            tag: &selected_tag,
+            limit: 18,
+        },
     )
     .await;
     let public_trips = load_public_trips(&state, &query, 6).await;
