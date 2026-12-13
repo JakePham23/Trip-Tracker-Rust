@@ -1,5 +1,16 @@
 {% extends "web/base.html" %}
 {% block title %}{{ post.title }} — TripTracker{% endblock %}
+{% block head %}
+<meta property="og:type" content="article">
+<meta property="og:title" content="{{ post.title }}">
+<meta property="og:description" content="{{ post.plain_text|truncate(180) }}">
+<meta property="og:image" content="/api/posts/{{ post.slug }}/og">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="{{ post.title }}">
+<meta name="twitter:image" content="/api/posts/{{ post.slug }}/og">
+{% endblock %}
 {% block content %}
 <div style="margin-bottom:12px;"><a href="/explore">← Quay lại Khám phá</a></div>
 

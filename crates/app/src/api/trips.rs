@@ -79,6 +79,7 @@ pub async fn handle(route_key: &str, params: HashMap<String, String>, req: Reque
         "POST /api/trips" => handle_create_trip(req).await,
         "GET /api/trips/public" => handle_list_public_trips(req).await,
         "GET /api/trips/public/{id}" => handle_get_public_trip_detail(req, &trip_id).await,
+        "GET /api/trips/public/{id}/og" => handle_get_public_trip_og(req, &trip_id).await,
         "GET /api/trips/{id}" => handle_get_trip_detail(req, &trip_id).await,
         "PATCH /api/trips/{id}" => handle_update_trip(req, &trip_id).await,
         "DELETE /api/trips/{id}" => handle_delete_trip(req, &trip_id).await,
@@ -1789,6 +1790,198 @@ async fn handle_list_public_trips(req: Request) -> Response {
 }
 
 // ─── Route 4: GET /api/trips/public/{id} ──────────────────────────────────────
+
+async fn handle_get_public_trip_og(req: Request, trip_id: &str) -> Response {
+    let state = get_state().await;
+    let trimmed = trip_id.trim();
+    if trimmed.is_empty() {
+        return api_error(
+            StatusCode::NOT_FOUND,
+            "NOT_FOUND",
+            "Không tìm thấy lịch trình công khai.",
+        );
+    }
+
+    let row = sqlx::query(
+        r#"
+        SELECT t.id, t.name, t.departure, t.budget, t.visibility, t.purpose,
+               t.hide_costs_in_share, t.updated_at,
+               u.display_name AS owner_display_name, u.username AS owner_username,
+               (SELECT COUNT(*)::bigint FROM trip_days td WHERE td.trip_id = t.id) AS day_count
+        FROM trips t
+        LEFT JOIN users u ON u.id = t.owner_id
+        WHERE t.id = $1 AND t.deleted_at IS NULL
+        LIMIT 1
+        "#,
+    )
+    .bind(trimmed)
+    .fetch_optional(state.pool())
+    .await
+    .ok()
+    .flatten();
+
+    let (canonical_id, version, input) = if let Some(r) = row {
+        let visibility: String = r.try_get("visibility").unwrap_or_default();
+        if visibility != "public" {
+            return api_error(
+                StatusCode::NOT_FOUND,
+                "NOT_FOUND",
+                "Không tìm thấy lịch trình công khai.",
+            );
+        }
+        let id: String = r.try_get("id").unwrap_or_else(|_| trimmed.to_string());
+        let name: String = r.try_get("name").unwrap_or_default();
+        let departure: String = r
+            .try_get::<Option<String>, _>("departure")
+            .ok()
+            .flatten()
+            .unwrap_or_default();
+        let budget: i64 = r.try_get::<Option<i64>, _>("budget").ok().flatten().unwrap_or(0);
+        let hide_costs: bool = r.try_get("hide_costs_in_share").unwrap_or(false);
+        let day_count: i64 = r.try_get("day_count").unwrap_or(0);
+        let updated_epoch: i32 = r
+            .try_get::<chrono::DateTime<chrono::Utc>, _>("updated_at")
+            .map(|dt| (dt.timestamp() & 0x7FFF_FFFF) as i32)
+            .unwrap_or(1);
+        let owner_display: String = r
+            .try_get::<Option<String>, _>("owner_display_name")
+            .ok()
+            .flatten()
+            .unwrap_or_default();
+        let owner_user: String = r
+            .try_get::<Option<String>, _>("owner_username")
+            .ok()
+            .flatten()
+            .unwrap_or_default();
+        let author = if owner_display.trim().is_empty() {
+            owner_user
+        } else {
+            owner_display
+        };
+
+        let mut parts = Vec::new();
+        if day_count > 0 {
+            parts.push(format!("{day_count} ngày"));
+        }
+        if !departure.trim().is_empty() {
+            parts.push(format!("Xuất phát: {}", departure.trim()));
+        }
+        if !hide_costs && budget > 0 {
+            parts.push(format!("Ngân sách: {budget} VND"));
+        }
+        let excerpt = parts.join(" - ");
+
+        (
+            id,
+            updated_epoch,
+            crate::services::media::OgCardInput {
+                title: name,
+                excerpt,
+                author,
+                region: departure,
+                kind: "trip".to_string(),
+            },
+        )
+    } else if let Some(ds_trip) = popular_trips_dataset()
+        .get("trips")
+        .and_then(|v| v.as_array())
+        .and_then(|arr| {
+            arr.iter()
+                .find(|t| t.get("id").and_then(|v| v.as_str()) == Some(trimmed))
+        })
+    {
+        let tid = ds_trip
+            .get("id")
+            .and_then(|v| v.as_str())
+            .unwrap_or(trimmed)
+            .to_string();
+        let name = ds_trip
+            .get("name")
+            .and_then(|v| v.as_str())
+            .unwrap_or("Lịch trình cộng đồng")
+            .to_string();
+        let summary = ds_trip
+            .get("summary")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .to_string();
+        let region = ds_trip
+            .get("destinationName")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .to_string();
+        (
+            tid,
+            1,
+            crate::services::media::OgCardInput {
+                title: name,
+                excerpt: summary,
+                author: "TripTracker".to_string(),
+                region,
+                kind: "trip".to_string(),
+            },
+        )
+    } else {
+        return api_error(
+            StatusCode::NOT_FOUND,
+            "NOT_FOUND",
+            "Không tìm thấy lịch trình công khai.",
+        );
+    };
+
+    let cache_key = format!("trip:{canonical_id}");
+    let etag = format!("\"og-trip-{canonical_id}-v{version}\"");
+    if let Some(inm) = req
+        .headers()
+        .get(HeaderName::from_static("if-none-match"))
+        .and_then(|v| v.to_str().ok())
+    {
+        let matched = inm.split(',').any(|candidate| {
+            let trimmed_tag = candidate.trim().trim_start_matches("W/").trim();
+            trimmed_tag == "*" || trimmed_tag == etag
+        });
+        if matched {
+            let mut res = StatusCode::NOT_MODIFIED.into_response();
+            apply_security_headers(res.headers_mut(), false);
+            if let Ok(val) = HeaderValue::from_str(&etag) {
+                res.headers_mut().insert(HeaderName::from_static("etag"), val);
+            }
+            res.headers_mut().insert(
+                HeaderName::from_static("cache-control"),
+                HeaderValue::from_static("public, max-age=3600, stale-while-revalidate=86400"),
+            );
+            return res;
+        }
+    }
+
+    let png_bytes =
+        match crate::services::media::get_or_render_og_card(&cache_key, version, input).await {
+            Ok(bytes) => (*bytes).clone(),
+            Err(err) => {
+                tracing::error!("Trip OG card render failed for {canonical_id}: {err}");
+                return api_error(
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    "OG_RENDER_ERROR",
+                    "Không thể tạo ảnh xem trước.",
+                );
+            }
+        };
+
+    let mut res = (StatusCode::OK, png_bytes).into_response();
+    apply_security_headers(res.headers_mut(), false);
+    res.headers_mut().insert(
+        HeaderName::from_static("content-type"),
+        HeaderValue::from_static("image/png"),
+    );
+    if let Ok(val) = HeaderValue::from_str(&etag) {
+        res.headers_mut().insert(HeaderName::from_static("etag"), val);
+    }
+    res.headers_mut().insert(
+        HeaderName::from_static("cache-control"),
+        HeaderValue::from_static("public, max-age=3600, stale-while-revalidate=86400"),
+    );
+    res
+}
 
 async fn handle_get_public_trip_detail(req: Request, trip_id: &str) -> Response {
     let state = get_state().await;

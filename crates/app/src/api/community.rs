@@ -2466,8 +2466,8 @@ async fn handle_post_moderation(params: HashMap<String, String>, req: Request) -
 // ---------------------------------------------------------------------------
 async fn handle_post_og(params: HashMap<String, String>, req: Request) -> Response {
     let state = get_state().await;
-    let slug = extract_param(&params, "slug", &req, 1);
-    let post = match load_post_row(&state, &slug).await {
+    let slug_param = extract_param(&params, "slug", &req, 1);
+    let post = match load_post_row(&state, &slug_param).await {
         Ok(r) => r,
         Err(res) => return res,
     };
@@ -2481,24 +2481,113 @@ async fn handle_post_og(params: HashMap<String, String>, req: Request) -> Respon
         );
     }
 
-    // Minimal valid 1x1 transparent PNG so image/png response is well-formed without external font deps
-    const MIN_PNG: &[u8] = &[
-        0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D, 0x49, 0x48, 0x44,
-        0x52, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x08, 0x06, 0x00, 0x00, 0x00, 0x1F,
-        0x15, 0xC4, 0x89, 0x00, 0x00, 0x00, 0x0A, 0x49, 0x44, 0x41, 0x54, 0x78, 0x9C, 0x63, 0x00,
-        0x01, 0x00, 0x00, 0x05, 0x00, 0x01, 0x0D, 0x0A, 0x2D, 0xB4, 0x00, 0x00, 0x00, 0x00, 0x49,
-        0x45, 0x4E, 0x44, 0xAE, 0x42, 0x60, 0x82,
-    ];
+    let canonical_slug: String = post
+        .try_get("slug")
+        .ok()
+        .filter(|s: &String| !s.is_empty())
+        .unwrap_or(slug_param);
+    let version: i32 = post.try_get("version").unwrap_or(1);
+    let etag = format!("\"og-{canonical_slug}-v{version}\"");
 
-    let mut res = (StatusCode::OK, MIN_PNG.to_vec()).into_response();
+    if let Some(inm) = req
+        .headers()
+        .get(HeaderName::from_static("if-none-match"))
+        .and_then(|v| v.to_str().ok())
+    {
+        let matched = inm.split(',').any(|candidate| {
+            let trimmed = candidate.trim().trim_start_matches("W/").trim();
+            trimmed == "*" || trimmed == etag
+        });
+        if matched {
+            let mut res = StatusCode::NOT_MODIFIED.into_response();
+            apply_security_headers(res.headers_mut(), false);
+            if let Ok(val) = HeaderValue::from_str(&etag) {
+                res.headers_mut().insert(HeaderName::from_static("etag"), val);
+            }
+            res.headers_mut().insert(
+                HeaderName::from_static("cache-control"),
+                HeaderValue::from_static("public, max-age=3600, stale-while-revalidate=86400"),
+            );
+            return res;
+        }
+    }
+
+    let title: String = post.try_get("title").unwrap_or_default();
+    let excerpt_raw: String = post
+        .try_get::<Option<String>, _>("excerpt")
+        .ok()
+        .flatten()
+        .unwrap_or_default();
+    let plain_text: String = post
+        .try_get::<Option<String>, _>("plain_text")
+        .ok()
+        .flatten()
+        .unwrap_or_default();
+    let excerpt = if excerpt_raw.trim().is_empty() {
+        plain_text
+    } else {
+        excerpt_raw
+    };
+    let author_display: String = post
+        .try_get::<Option<String>, _>("author_display_name")
+        .ok()
+        .flatten()
+        .unwrap_or_default();
+    let author_user: String = post
+        .try_get::<Option<String>, _>("author_username")
+        .ok()
+        .flatten()
+        .unwrap_or_default();
+    let author = if author_display.trim().is_empty() {
+        author_user
+    } else {
+        author_display
+    };
+    let region: String = post
+        .try_get::<Option<String>, _>("region_name")
+        .ok()
+        .flatten()
+        .unwrap_or_default();
+    let kind: String = post
+        .try_get("post_kind")
+        .unwrap_or_else(|_| "place_story".to_string());
+
+    let png_bytes = match crate::services::media::get_or_render_og_card(
+        &canonical_slug,
+        version,
+        crate::services::media::OgCardInput {
+            title,
+            excerpt,
+            author,
+            region,
+            kind,
+        },
+    )
+    .await
+    {
+        Ok(bytes) => (*bytes).clone(),
+        Err(err) => {
+            tracing::error!("OG card render failed for {canonical_slug}: {err}");
+            return api_error(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "OG_RENDER_ERROR",
+                "Không thể tạo ảnh xem trước.",
+            );
+        }
+    };
+
+    let mut res = (StatusCode::OK, png_bytes).into_response();
     apply_security_headers(res.headers_mut(), false);
     res.headers_mut().insert(
         HeaderName::from_static("content-type"),
         HeaderValue::from_static("image/png"),
     );
+    if let Ok(val) = HeaderValue::from_str(&etag) {
+        res.headers_mut().insert(HeaderName::from_static("etag"), val);
+    }
     res.headers_mut().insert(
         HeaderName::from_static("cache-control"),
-        HeaderValue::from_static("public, max-age=300"),
+        HeaderValue::from_static("public, max-age=3600, stale-while-revalidate=86400"),
     );
     res
 }

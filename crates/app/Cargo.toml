@@ -32,6 +32,8 @@ sha2 = "0.10"
 hmac = "0.12"
 rand = "0.8"
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp", "gif"] }
+ab_glyph = "0.2"
+unicode-normalization = "0.1"
 tt-db = { path = "../tt-db" }
 tt-auth = { path = "../tt-auth" }
 time-rs = { path = "../time-rs" }

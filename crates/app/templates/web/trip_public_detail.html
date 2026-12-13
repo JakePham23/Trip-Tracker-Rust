@@ -1,5 +1,16 @@
 {% extends "web/base.html" %}
 {% block title %}{{ trip.name }} — Chuyến đi cộng đồng{% endblock %}
+{% block head %}
+<meta property="og:type" content="website">
+<meta property="og:title" content="{{ trip.name }}">
+<meta property="og:description" content="Lịch trình {{ day_count }} ngày, {{ total_stops }} điểm dừng{% if !hide_costs && !budget_formatted.is_empty() %} - Ngân sách {{ budget_formatted }}{% endif %}">
+<meta property="og:image" content="/api/trips/public/{{ trip.id }}/og">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="{{ trip.name }}">
+<meta name="twitter:image" content="/api/trips/public/{{ trip.id }}/og">
+{% endblock %}
 {% block content %}
 <div class="tt-no-print" style="margin-bottom:10px;"><a href="/trips/public">← Quay lại danh sách cộng đồng</a></div>
 
