@@ -6,11 +6,59 @@
 {% if !is_authenticated %}
   <div class="tt-card"><p class="tt-muted" style="margin:0;">Vui lòng <a href="/login?next=/settings/notifications">đăng nhập</a> để quản lý thông báo.</p></div>
 {% else %}
+  <section class="tt-card" style="margin-bottom:18px;">
+    <div class="tt-between" style="margin-bottom:10px;gap:10px;flex-wrap:wrap;">
+      <div>
+        <h2 class="tt-h2" style="margin:0;">Tùy chọn nhắc lịch &amp; Thông báo</h2>
+        <p id="notif-prefs-status" class="tt-muted" style="margin:4px 0 0;font-size:0.86rem;">Đang tải cài đặt...</p>
+      </div>
+      <button type="button" id="notif-test-btn" class="tt-btn tt-btn-outline tt-btn-sm">Gửi thông báo thử</button>
+    </div>
+    <form id="notif-prefs-form">
+      <div class="tt-grid-2" style="gap:12px;">
+        <div class="tt-stack" style="gap:8px;">
+          <label style="display:flex;align-items:center;gap:8px;"><input type="checkbox" id="notif-enabled" checked> <span>Bật nhắc lịch chuyến đi</span></label>
+          <label style="display:flex;align-items:center;gap:8px;"><input type="checkbox" id="notif-before-stop-enabled" checked> <span>Nhắc trước giờ đến điểm dừng</span></label>
+          <div class="tt-field" style="margin-bottom:4px;">
+            <label class="tt-label" for="notif-before-stop-minutes">Số phút nhắc trước (5 đến 180)</label>
+            <input class="tt-input" id="notif-before-stop-minutes" type="number" min="5" max="180" value="30">
+          </div>
+          <label style="display:flex;align-items:center;gap:8px;"><input type="checkbox" id="notif-departure-enabled" checked> <span>Nhắc giờ khởi hành</span></label>
+          <label style="display:flex;align-items:center;gap:8px;"><input type="checkbox" id="notif-eve-early-enabled" checked> <span>Tổng hợp tối hôm trước</span></label>
+          <label style="display:flex;align-items:center;gap:8px;"><input type="checkbox" id="notif-morning-summary-enabled" checked> <span>Tổng hợp buổi sáng</span></label>
+          <label style="display:flex;align-items:center;gap:8px;"><input type="checkbox" id="notif-overdue-checkin-enabled" checked> <span>Nhắc check-in quá giờ</span></label>
+        </div>
+        <div class="tt-stack" style="gap:8px;">
+          <div class="tt-field" style="margin-bottom:4px;">
+            <label class="tt-label" for="notif-max-per-day">Số thông báo tối đa mỗi ngày (1 đến 20)</label>
+            <input class="tt-input" id="notif-max-per-day" type="number" min="1" max="20" value="4">
+          </div>
+          <label style="display:flex;align-items:center;gap:8px;"><input type="checkbox" id="notif-quiet-hours-enabled" checked> <span>Bật giờ yên lặng ban đêm</span></label>
+          <div class="tt-row" style="gap:10px;">
+            <div class="tt-field" style="flex:1;margin-bottom:4px;">
+              <label class="tt-label" for="notif-quiet-start">Bắt đầu</label>
+              <input class="tt-input" id="notif-quiet-start" type="time" value="22:00">
+            </div>
+            <div class="tt-field" style="flex:1;margin-bottom:4px;">
+              <label class="tt-label" for="notif-quiet-end">Kết thúc</label>
+              <input class="tt-input" id="notif-quiet-end" type="time" value="06:00">
+            </div>
+          </div>
+          <label style="display:flex;align-items:center;gap:8px;"><input type="checkbox" id="notif-allow-sunrise" checked> <span>Cho phép nhắc lịch bình minh sớm trong giờ yên lặng</span></label>
+        </div>
+      </div>
+      <div id="notif-prefs-error" style="display:none;color:var(--danger);font-size:0.86rem;margin-top:8px;"></div>
+      <div class="tt-row" style="margin-top:12px;">
+        <button type="submit" id="notif-prefs-save-btn" class="tt-btn tt-btn-primary tt-btn-sm">Lưu cài đặt</button>
+      </div>
+    </form>
+  </section>
+
   <div class="tt-between" style="margin-bottom:14px;">
     <span class="tt-muted">{{ notifications.len() }} thông báo gần đây</span>
-    <button type="button" class="tt-btn tt-btn-outline tt-btn-sm" onclick="readAll()">Đánh dấu tất cả đã đọc</button>
+    <button type="button" id="notif-read-all-btn" class="tt-btn tt-btn-outline tt-btn-sm">Đánh dấu tất cả đã đọc</button>
   </div>
-  <div class="tt-stack">
+  <div id="notif-list" class="tt-stack">
     {% for n in notifications %}
     <div class="tt-card">
       <div class="tt-between"><strong>{{ n.title }}</strong><span class="tt-muted" style="font-size:0.8rem;">{{ n.created_at }}</span></div>
@@ -24,13 +72,5 @@
 {% endif %}
 {% endblock %}
 {% block scripts %}
-<script>
-  async function readAll() {
-    try {
-      await ttApi('/api/notifications/read-all', { method: 'POST', body: {} });
-      ttToast('Đã đánh dấu tất cả là đã đọc');
-      window.location.reload();
-    } catch (e) { ttToast(e.message, true); }
-  }
-</script>
+<script src="/assets/js/widgets/notifications.js"></script>
 {% endblock %}

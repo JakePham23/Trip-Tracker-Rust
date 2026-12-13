@@ -1475,20 +1475,51 @@ async fn handle_notification_mark_read(req: Request, id: String) -> Response {
     )
 }
 
+pub(crate) const DEFAULT_REMINDER_ENABLED: bool = true;
+pub(crate) const DEFAULT_BEFORE_STOP_ENABLED: bool = true;
+pub(crate) const DEFAULT_BEFORE_STOP_MINUTES: i64 = 30;
+pub(crate) const DEFAULT_DEPARTURE_ENABLED: bool = true;
+pub(crate) const DEFAULT_QUIET_HOURS_ENABLED: bool = true;
+pub(crate) const DEFAULT_QUIET_HOURS_START_MINUTES: i32 = 22 * 60;
+pub(crate) const DEFAULT_QUIET_HOURS_END_MINUTES: i32 = 6 * 60;
+pub(crate) const DEFAULT_ALLOW_EARLY_SUNRISE_IN_QUIET_HOURS: bool = true;
+
+pub(crate) fn parse_hhmm_minutes(s: &str) -> Option<i32> {
+    let trimmed = s.trim();
+    if trimmed.len() != 5 || trimmed.as_bytes()[2] != b':' {
+        return None;
+    }
+    let (h_str, m_str) = trimmed.split_once(':')?;
+    if !h_str.bytes().all(|b| b.is_ascii_digit()) || !m_str.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    let h: i32 = h_str.parse().ok()?;
+    let m: i32 = m_str.parse().ok()?;
+    if (0..=23).contains(&h) && (0..=59).contains(&m) {
+        Some(h * 60 + m)
+    } else {
+        None
+    }
+}
+
+fn format_hhmm_minutes(mins: i32) -> String {
+    format!("{:02}:{:02}", mins / 60, mins % 60)
+}
+
 fn default_reminder_settings() -> Value {
     json!({
-        "enabled": true,
-        "beforeStopEnabled": true,
-        "beforeStopMinutes": 30,
+        "enabled": DEFAULT_REMINDER_ENABLED,
+        "beforeStopEnabled": DEFAULT_BEFORE_STOP_ENABLED,
+        "beforeStopMinutes": DEFAULT_BEFORE_STOP_MINUTES,
         "eveEarlyEnabled": true,
         "morningSummaryEnabled": true,
-        "departureEnabled": true,
+        "departureEnabled": DEFAULT_DEPARTURE_ENABLED,
         "overdueCheckinEnabled": true,
         "maxPerDay": 4,
-        "quietHoursEnabled": true,
-        "quietHoursStart": "22:00",
-        "quietHoursEnd": "06:00",
-        "allowEarlySunriseInQuietHours": true,
+        "quietHoursEnabled": DEFAULT_QUIET_HOURS_ENABLED,
+        "quietHoursStart": format_hhmm_minutes(DEFAULT_QUIET_HOURS_START_MINUTES),
+        "quietHoursEnd": format_hhmm_minutes(DEFAULT_QUIET_HOURS_END_MINUTES),
+        "allowEarlySunriseInQuietHours": DEFAULT_ALLOW_EARLY_SUNRISE_IN_QUIET_HOURS,
         "mutedTripIds": [],
     })
 }
@@ -1597,8 +1628,109 @@ async fn handle_notifications_prefs_patch(req: Request) -> Response {
     let mut merged = get_reminder_preferences(state.pool(), &user.id).await;
     if let Some(obj) = merged.as_object_mut() {
         for (k, v) in patch_obj {
-            if obj.contains_key(k) {
-                obj.insert(k.clone(), v.clone());
+            if !obj.contains_key(k) {
+                continue;
+            }
+            match k.as_str() {
+                "enabled"
+                | "beforeStopEnabled"
+                | "eveEarlyEnabled"
+                | "morningSummaryEnabled"
+                | "departureEnabled"
+                | "overdueCheckinEnabled"
+                | "quietHoursEnabled"
+                | "allowEarlySunriseInQuietHours" => {
+                    let Some(b) = v.as_bool() else {
+                        return attach_rl(
+                            api_error(
+                                StatusCode::BAD_REQUEST,
+                                "VALIDATION_ERROR",
+                                &format!("Trường {k} phải là giá trị boolean."),
+                            ),
+                            600,
+                            rl,
+                        );
+                    };
+                    obj.insert(k.clone(), Value::Bool(b));
+                }
+                "beforeStopMinutes" => {
+                    let Some(n) = v.as_i64().filter(|n| (5..=180).contains(n)) else {
+                        return attach_rl(
+                            api_error(
+                                StatusCode::BAD_REQUEST,
+                                "VALIDATION_ERROR",
+                                "beforeStopMinutes phải nằm trong khoảng 5 đến 180 phút.",
+                            ),
+                            600,
+                            rl,
+                        );
+                    };
+                    obj.insert(k.clone(), json!(n));
+                }
+                "maxPerDay" => {
+                    let Some(n) = v.as_i64().filter(|n| (1..=20).contains(n)) else {
+                        return attach_rl(
+                            api_error(
+                                StatusCode::BAD_REQUEST,
+                                "VALIDATION_ERROR",
+                                "maxPerDay phải nằm trong khoảng 1 đến 20.",
+                            ),
+                            600,
+                            rl,
+                        );
+                    };
+                    obj.insert(k.clone(), json!(n));
+                }
+                "quietHoursStart" | "quietHoursEnd" => {
+                    let Some(mins) = v.as_str().and_then(parse_hhmm_minutes) else {
+                        return attach_rl(
+                            api_error(
+                                StatusCode::BAD_REQUEST,
+                                "VALIDATION_ERROR",
+                                &format!("{k} phải đúng định dạng HH:MM (00:00 đến 23:59)."),
+                            ),
+                            600,
+                            rl,
+                        );
+                    };
+                    obj.insert(k.clone(), Value::String(format_hhmm_minutes(mins)));
+                }
+                "mutedTripIds" => {
+                    let Some(arr) = v.as_array().filter(|a| a.len() <= 100) else {
+                        return attach_rl(
+                            api_error(
+                                StatusCode::BAD_REQUEST,
+                                "VALIDATION_ERROR",
+                                "mutedTripIds phải là mảng tối đa 100 mã chuyến đi.",
+                            ),
+                            600,
+                            rl,
+                        );
+                    };
+                    let mut cleaned = Vec::with_capacity(arr.len());
+                    for item in arr {
+                        let Some(s) = item
+                            .as_str()
+                            .map(str::trim)
+                            .filter(|s| !s.is_empty() && s.len() <= 128)
+                        else {
+                            return attach_rl(
+                                api_error(
+                                    StatusCode::BAD_REQUEST,
+                                    "VALIDATION_ERROR",
+                                    "Mỗi phần tử trong mutedTripIds phải là chuỗi hợp lệ.",
+                                ),
+                                600,
+                                rl,
+                            );
+                        };
+                        cleaned.push(Value::String(s.to_string()));
+                    }
+                    obj.insert(k.clone(), Value::Array(cleaned));
+                }
+                _ => {
+                    obj.insert(k.clone(), v.clone());
+                }
             }
         }
     }

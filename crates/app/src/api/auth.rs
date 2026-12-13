@@ -298,7 +298,7 @@ fn build_session_set_cookie(
     parts.join("; ")
 }
 
-fn build_clear_session_set_cookie(state: &AppState) -> String {
+pub(crate) fn build_clear_session_set_cookie(state: &AppState) -> String {
     let name = session_cookie_name(state);
     let mut parts = vec![
         format!("{name}="),
@@ -328,7 +328,7 @@ fn build_oauth_temp_cookie(state: &AppState, name: &str, value: &str, max_age_se
     parts.join("; ")
 }
 
-fn append_set_cookie(res: &mut Response, cookie_val: &str) {
+pub(crate) fn append_set_cookie(res: &mut Response, cookie_val: &str) {
     if let Ok(val) = HeaderValue::from_str(cookie_val) {
         res.headers_mut()
             .append(HeaderName::from_static("set-cookie"), val);

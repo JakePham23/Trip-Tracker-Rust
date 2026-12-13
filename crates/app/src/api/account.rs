@@ -1753,12 +1753,14 @@ async fn handle_account_delete(req: Request) -> Response {
         }),
     );
 
-    if let Ok(cookie_val) =
-        HeaderValue::from_str("tt_session=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0")
-    {
-        res.headers_mut()
-            .insert(HeaderName::from_static("set-cookie"), cookie_val);
-    }
+    crate::api::auth::append_set_cookie(
+        &mut res,
+        &crate::api::auth::build_clear_session_set_cookie(&state),
+    );
+    crate::api::auth::append_set_cookie(
+        &mut res,
+        "tt_session=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0",
+    );
     with_rate_limit(res, remaining, reset)
 }
 
