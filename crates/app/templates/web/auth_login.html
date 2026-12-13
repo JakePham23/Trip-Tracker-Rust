@@ -9,7 +9,16 @@
     Bạn đang đăng nhập với tên <strong>{{ user_display_name }}</strong>. <a href="/me" style="font-weight:600;">Vào trang cá nhân →</a>
   </div>
   {% endif %}
-  <div id="login-error" style="display:none;margin-bottom:12px;padding:10px 12px;border-radius:10px;border:1px solid var(--danger);background:var(--surface-muted);color:var(--danger);font-size:0.9rem;"></div>
+  <div id="login-error" data-oauth-error="{{ oauth_error_code }}" style="display:{% if !oauth_flash_message.is_empty() %}block{% else %}none{% endif %};margin-bottom:12px;padding:10px 12px;border-radius:10px;border:1px solid var(--danger);background:var(--surface-muted);color:var(--danger);font-size:0.9rem;">{{ oauth_flash_message }}</div>
+  {% if google_oauth_enabled %}
+  <div style="margin-bottom:14px;">
+    <a id="google-oauth-btn" class="tt-btn tt-btn-outline" style="width:100%;display:flex;align-items:center;justify-content:center;gap:8px;" href="/api/auth/google" data-next="{{ next_path }}">
+      <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path fill="#4285F4" d="M23.49 12.27c0-.79-.07-1.54-.2-2.27H12v4.3h6.44a5.5 5.5 0 0 1-2.39 3.61v3h3.87c2.26-2.08 3.57-5.15 3.57-8.64Z"/><path fill="#34A853" d="M12 24c3.24 0 5.95-1.07 7.94-2.91l-3.87-3c-1.07.72-2.44 1.15-4.07 1.15-3.13 0-5.78-2.11-6.73-4.96H1.27v3.09A12 12 0 0 0 12 24Z"/><path fill="#FBBC05" d="M5.27 14.28A7.2 7.2 0 0 1 4.9 12c0-.79.14-1.56.37-2.28V6.63H1.27A12 12 0 0 0 0 12c0 1.94.46 3.77 1.27 5.37l4-3.09Z"/><path fill="#EA4335" d="M12 4.75c1.76 0 3.34.61 4.58 1.8l3.44-3.44C17.95 1.19 15.24 0 12 0A12 12 0 0 0 1.27 6.63l4 3.09c.95-2.85 3.6-4.97 6.73-4.97Z"/></svg>
+      <span>Tiếp tục với Google</span>
+    </a>
+  </div>
+  <div class="tt-muted" style="text-align:center;font-size:0.82rem;margin-bottom:12px;">hoặc đăng nhập bằng tài khoản</div>
+  {% endif %}
   <form id="login-form" onsubmit="return doLogin(event)">
     <div class="tt-field">
       <label class="tt-label" for="identifier">Email hoặc tên người dùng</label>
@@ -44,6 +53,15 @@
     var next = new URLSearchParams(window.location.search).get('next') || '/me';
     return (next.startsWith('/') && !next.startsWith('//')) ? next : '/me';
   }
+  (function syncGoogleNextLink() {
+    var gBtn = document.getElementById('google-oauth-btn');
+    if (!gBtn) return;
+    var tplNext = gBtn.getAttribute('data-next') || '';
+    var next = (tplNext.startsWith('/') && !tplNext.startsWith('//')) ? tplNext : getNextUrl();
+    if (next && next !== '/me') {
+      gBtn.setAttribute('href', '/api/auth/google?next=' + encodeURIComponent(next));
+    }
+  })();
   async function doLogin(e) {
     e.preventDefault();
     var errBox = document.getElementById('login-error');

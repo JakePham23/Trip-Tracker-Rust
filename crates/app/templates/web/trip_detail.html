@@ -44,57 +44,7 @@
   </div>
 </section>
 
-{% if is_member %}
-<section id="tt-inline-members-card" class="tt-card tt-no-print" style="margin-bottom:14px;">
-  <div class="tt-between">
-    <div>
-      <strong style="font-size:1rem;">Thành viên đã tham gia &amp; Quyền hạn</strong>
-      <div id="tt-inline-members-summary" class="tt-row tt-tabular" style="gap:6px;margin-top:6px;">
-        <span class="tt-badge tt-badge-primary">Tổng: {{ member_count }}</span>
-        <span class="tt-badge">Chỉnh sửa: {{ editor_count }}</span>
-        <span class="tt-badge">Chỉ xem: {{ viewer_count }}</span>
-      </div>
-    </div>
-    <button type="button" class="tt-btn tt-btn-outline tt-btn-sm" onclick="ttOpenShareModal('members')">
-      {% if can_manage %}Quản lý &amp; Mời thành viên{% else %}Chi tiết &amp; Rời chuyến{% endif %}
-    </button>
-  </div>
-
-  <div id="tt-inline-members-list" class="tt-stack" style="gap:8px;margin-top:10px;">
-    {% for m in members %}
-    <div class="tt-member-row" style="align-items:flex-start;">
-      <div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:5px;">
-        <div class="tt-row" style="gap:6px;">
-          <strong>{{ m.display_name }}</strong>
-          {% if !m.username.is_empty() %}<span class="tt-muted" style="font-size:0.82rem;">@{{ m.username }}</span>{% endif %}
-          {% if m.is_me %}<span class="tt-badge tt-badge-primary">Bạn</span>{% endif %}
-          <span class="tt-badge {% if m.role == "owner" %}tt-badge-primary{% endif %}">{{ m.role_label }}</span>
-        </div>
-        <div class="tt-row tt-tabular" style="gap:6px;font-size:0.78rem;color:var(--text-muted);">
-          <span>Tham gia: {{ m.joined_at_text }}</span>
-          <span class="tt-badge">{% if m.notify %}Nhận thông báo{% else %}Tắt thông báo{% endif %}</span>
-        </div>
-        <div class="tt-row" style="gap:6px;">
-          {% for b in m.permissions_badges %}
-          <span class="tt-badge">{{ b }}</span>
-          {% endfor %}
-        </div>
-        <div class="tt-muted" style="font-size:0.8rem;">{{ m.permissions_summary }}</div>
-      </div>
-      {% if can_manage && m.role != "owner" %}
-      <div class="tt-row" style="gap:6px;flex-shrink:0;">
-        <select class="tt-select" style="width:auto;min-height:36px;padding:4px 10px;font-size:0.84rem;" aria-label="Đổi vai trò thành viên" data-member-role-uid="{{ m.user_id }}">
-          <option value="viewer" {% if m.role == "viewer" %}selected{% endif %}>Chỉ xem</option>
-          <option value="editor" {% if m.role == "editor" %}selected{% endif %}>Chỉnh sửa</option>
-        </select>
-        <button type="button" class="tt-btn tt-btn-danger tt-btn-sm" data-member-remove-uid="{{ m.user_id }}">Xóa</button>
-      </div>
-      {% endif %}
-    </div>
-    {% endfor %}
-  </div>
-</section>
-{% endif %}
+{% include "web/partials/trip_members_card.html" %}
 
 <div id="tt-trip-workspace" data-trip-view="cards" data-trip-name="{{ trip.name }}">
   <div class="tt-trip-view-bar">
@@ -205,57 +155,6 @@
       {% endif %}
     </section>
 
-{% if is_member %}
-<section id="tt-inline-members-card" class="tt-card tt-no-print" style="margin-bottom:14px;">
-  <div class="tt-between">
-    <div>
-      <strong style="font-size:1rem;">Thành viên đã tham gia &amp; Quyền hạn</strong>
-      <div id="tt-inline-members-summary" class="tt-row tt-tabular" style="gap:6px;margin-top:6px;">
-        <span class="tt-badge tt-badge-primary">Tổng: {{ member_count }}</span>
-        <span class="tt-badge">Chỉnh sửa: {{ editor_count }}</span>
-        <span class="tt-badge">Chỉ xem: {{ viewer_count }}</span>
-      </div>
-    </div>
-    <button type="button" class="tt-btn tt-btn-outline tt-btn-sm" onclick="ttOpenShareModal('members')">
-      {% if can_manage %}Quản lý &amp; Mời thành viên{% else %}Chi tiết &amp; Rời chuyến{% endif %}
-    </button>
-  </div>
-
-  <div id="tt-inline-members-list" class="tt-stack" style="gap:8px;margin-top:10px;">
-    {% for m in members %}
-    <div class="tt-member-row" style="align-items:flex-start;">
-      <div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:5px;">
-        <div class="tt-row" style="gap:6px;">
-          <strong>{{ m.display_name }}</strong>
-          {% if !m.username.is_empty() %}<span class="tt-muted" style="font-size:0.82rem;">@{{ m.username }}</span>{% endif %}
-          {% if m.is_me %}<span class="tt-badge tt-badge-primary">Bạn</span>{% endif %}
-          <span class="tt-badge {% if m.role == "owner" %}tt-badge-primary{% endif %}">{{ m.role_label }}</span>
-        </div>
-        <div class="tt-row tt-tabular" style="gap:6px;font-size:0.78rem;color:var(--text-muted);">
-          <span>Tham gia: {{ m.joined_at_text }}</span>
-          <span class="tt-badge">{% if m.notify %}Nhận thông báo{% else %}Tắt thông báo{% endif %}</span>
-        </div>
-        <div class="tt-row" style="gap:6px;">
-          {% for b in m.permissions_badges %}
-          <span class="tt-badge">{{ b }}</span>
-          {% endfor %}
-        </div>
-        <div class="tt-muted" style="font-size:0.8rem;">{{ m.permissions_summary }}</div>
-      </div>
-      {% if can_manage && m.role != "owner" %}
-      <div class="tt-row" style="gap:6px;flex-shrink:0;">
-        <select class="tt-select" style="width:auto;min-height:36px;padding:4px 10px;font-size:0.84rem;" aria-label="Đổi vai trò thành viên" data-member-role-uid="{{ m.user_id }}">
-          <option value="viewer" {% if m.role == "viewer" %}selected{% endif %}>Chỉ xem</option>
-          <option value="editor" {% if m.role == "editor" %}selected{% endif %}>Chỉnh sửa</option>
-        </select>
-        <button type="button" class="tt-btn tt-btn-danger tt-btn-sm" data-member-remove-uid="{{ m.user_id }}">Xóa</button>
-      </div>
-      {% endif %}
-    </div>
-    {% endfor %}
-  </div>
-</section>
-{% endif %}
     {% endfor %}
   </div>
 
@@ -265,57 +164,6 @@
       <script type="application/json" class="tt-map-data">{{ map_json|safe }}</script>
     </section>
 
-{% if is_member %}
-<section id="tt-inline-members-card" class="tt-card tt-no-print" style="margin-bottom:14px;">
-  <div class="tt-between">
-    <div>
-      <strong style="font-size:1rem;">Thành viên đã tham gia &amp; Quyền hạn</strong>
-      <div id="tt-inline-members-summary" class="tt-row tt-tabular" style="gap:6px;margin-top:6px;">
-        <span class="tt-badge tt-badge-primary">Tổng: {{ member_count }}</span>
-        <span class="tt-badge">Chỉnh sửa: {{ editor_count }}</span>
-        <span class="tt-badge">Chỉ xem: {{ viewer_count }}</span>
-      </div>
-    </div>
-    <button type="button" class="tt-btn tt-btn-outline tt-btn-sm" onclick="ttOpenShareModal('members')">
-      {% if can_manage %}Quản lý &amp; Mời thành viên{% else %}Chi tiết &amp; Rời chuyến{% endif %}
-    </button>
-  </div>
-
-  <div id="tt-inline-members-list" class="tt-stack" style="gap:8px;margin-top:10px;">
-    {% for m in members %}
-    <div class="tt-member-row" style="align-items:flex-start;">
-      <div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:5px;">
-        <div class="tt-row" style="gap:6px;">
-          <strong>{{ m.display_name }}</strong>
-          {% if !m.username.is_empty() %}<span class="tt-muted" style="font-size:0.82rem;">@{{ m.username }}</span>{% endif %}
-          {% if m.is_me %}<span class="tt-badge tt-badge-primary">Bạn</span>{% endif %}
-          <span class="tt-badge {% if m.role == "owner" %}tt-badge-primary{% endif %}">{{ m.role_label }}</span>
-        </div>
-        <div class="tt-row tt-tabular" style="gap:6px;font-size:0.78rem;color:var(--text-muted);">
-          <span>Tham gia: {{ m.joined_at_text }}</span>
-          <span class="tt-badge">{% if m.notify %}Nhận thông báo{% else %}Tắt thông báo{% endif %}</span>
-        </div>
-        <div class="tt-row" style="gap:6px;">
-          {% for b in m.permissions_badges %}
-          <span class="tt-badge">{{ b }}</span>
-          {% endfor %}
-        </div>
-        <div class="tt-muted" style="font-size:0.8rem;">{{ m.permissions_summary }}</div>
-      </div>
-      {% if can_manage && m.role != "owner" %}
-      <div class="tt-row" style="gap:6px;flex-shrink:0;">
-        <select class="tt-select" style="width:auto;min-height:36px;padding:4px 10px;font-size:0.84rem;" aria-label="Đổi vai trò thành viên" data-member-role-uid="{{ m.user_id }}">
-          <option value="viewer" {% if m.role == "viewer" %}selected{% endif %}>Chỉ xem</option>
-          <option value="editor" {% if m.role == "editor" %}selected{% endif %}>Chỉnh sửa</option>
-        </select>
-        <button type="button" class="tt-btn tt-btn-danger tt-btn-sm" data-member-remove-uid="{{ m.user_id }}">Xóa</button>
-      </div>
-      {% endif %}
-    </div>
-    {% endfor %}
-  </div>
-</section>
-{% endif %}
   </aside>
   {% endif %}
 </div>
@@ -434,57 +282,6 @@
   </div>
 </section>
 
-{% if is_member %}
-<section id="tt-inline-members-card" class="tt-card tt-no-print" style="margin-bottom:14px;">
-  <div class="tt-between">
-    <div>
-      <strong style="font-size:1rem;">Thành viên đã tham gia &amp; Quyền hạn</strong>
-      <div id="tt-inline-members-summary" class="tt-row tt-tabular" style="gap:6px;margin-top:6px;">
-        <span class="tt-badge tt-badge-primary">Tổng: {{ member_count }}</span>
-        <span class="tt-badge">Chỉnh sửa: {{ editor_count }}</span>
-        <span class="tt-badge">Chỉ xem: {{ viewer_count }}</span>
-      </div>
-    </div>
-    <button type="button" class="tt-btn tt-btn-outline tt-btn-sm" onclick="ttOpenShareModal('members')">
-      {% if can_manage %}Quản lý &amp; Mời thành viên{% else %}Chi tiết &amp; Rời chuyến{% endif %}
-    </button>
-  </div>
-
-  <div id="tt-inline-members-list" class="tt-stack" style="gap:8px;margin-top:10px;">
-    {% for m in members %}
-    <div class="tt-member-row" style="align-items:flex-start;">
-      <div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:5px;">
-        <div class="tt-row" style="gap:6px;">
-          <strong>{{ m.display_name }}</strong>
-          {% if !m.username.is_empty() %}<span class="tt-muted" style="font-size:0.82rem;">@{{ m.username }}</span>{% endif %}
-          {% if m.is_me %}<span class="tt-badge tt-badge-primary">Bạn</span>{% endif %}
-          <span class="tt-badge {% if m.role == "owner" %}tt-badge-primary{% endif %}">{{ m.role_label }}</span>
-        </div>
-        <div class="tt-row tt-tabular" style="gap:6px;font-size:0.78rem;color:var(--text-muted);">
-          <span>Tham gia: {{ m.joined_at_text }}</span>
-          <span class="tt-badge">{% if m.notify %}Nhận thông báo{% else %}Tắt thông báo{% endif %}</span>
-        </div>
-        <div class="tt-row" style="gap:6px;">
-          {% for b in m.permissions_badges %}
-          <span class="tt-badge">{{ b }}</span>
-          {% endfor %}
-        </div>
-        <div class="tt-muted" style="font-size:0.8rem;">{{ m.permissions_summary }}</div>
-      </div>
-      {% if can_manage && m.role != "owner" %}
-      <div class="tt-row" style="gap:6px;flex-shrink:0;">
-        <select class="tt-select" style="width:auto;min-height:36px;padding:4px 10px;font-size:0.84rem;" aria-label="Đổi vai trò thành viên" data-member-role-uid="{{ m.user_id }}">
-          <option value="viewer" {% if m.role == "viewer" %}selected{% endif %}>Chỉ xem</option>
-          <option value="editor" {% if m.role == "editor" %}selected{% endif %}>Chỉnh sửa</option>
-        </select>
-        <button type="button" class="tt-btn tt-btn-danger tt-btn-sm" data-member-remove-uid="{{ m.user_id }}">Xóa</button>
-      </div>
-      {% endif %}
-    </div>
-    {% endfor %}
-  </div>
-</section>
-{% endif %}
 </div>
 <script type="application/json" id="tt-stops-data">{{ stops_json|safe }}</script>
 
@@ -573,57 +370,6 @@
         {% endif %}
       </section>
 
-{% if is_member %}
-<section id="tt-inline-members-card" class="tt-card tt-no-print" style="margin-bottom:14px;">
-  <div class="tt-between">
-    <div>
-      <strong style="font-size:1rem;">Thành viên đã tham gia &amp; Quyền hạn</strong>
-      <div id="tt-inline-members-summary" class="tt-row tt-tabular" style="gap:6px;margin-top:6px;">
-        <span class="tt-badge tt-badge-primary">Tổng: {{ member_count }}</span>
-        <span class="tt-badge">Chỉnh sửa: {{ editor_count }}</span>
-        <span class="tt-badge">Chỉ xem: {{ viewer_count }}</span>
-      </div>
-    </div>
-    <button type="button" class="tt-btn tt-btn-outline tt-btn-sm" onclick="ttOpenShareModal('members')">
-      {% if can_manage %}Quản lý &amp; Mời thành viên{% else %}Chi tiết &amp; Rời chuyến{% endif %}
-    </button>
-  </div>
-
-  <div id="tt-inline-members-list" class="tt-stack" style="gap:8px;margin-top:10px;">
-    {% for m in members %}
-    <div class="tt-member-row" style="align-items:flex-start;">
-      <div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:5px;">
-        <div class="tt-row" style="gap:6px;">
-          <strong>{{ m.display_name }}</strong>
-          {% if !m.username.is_empty() %}<span class="tt-muted" style="font-size:0.82rem;">@{{ m.username }}</span>{% endif %}
-          {% if m.is_me %}<span class="tt-badge tt-badge-primary">Bạn</span>{% endif %}
-          <span class="tt-badge {% if m.role == "owner" %}tt-badge-primary{% endif %}">{{ m.role_label }}</span>
-        </div>
-        <div class="tt-row tt-tabular" style="gap:6px;font-size:0.78rem;color:var(--text-muted);">
-          <span>Tham gia: {{ m.joined_at_text }}</span>
-          <span class="tt-badge">{% if m.notify %}Nhận thông báo{% else %}Tắt thông báo{% endif %}</span>
-        </div>
-        <div class="tt-row" style="gap:6px;">
-          {% for b in m.permissions_badges %}
-          <span class="tt-badge">{{ b }}</span>
-          {% endfor %}
-        </div>
-        <div class="tt-muted" style="font-size:0.8rem;">{{ m.permissions_summary }}</div>
-      </div>
-      {% if can_manage && m.role != "owner" %}
-      <div class="tt-row" style="gap:6px;flex-shrink:0;">
-        <select class="tt-select" style="width:auto;min-height:36px;padding:4px 10px;font-size:0.84rem;" aria-label="Đổi vai trò thành viên" data-member-role-uid="{{ m.user_id }}">
-          <option value="viewer" {% if m.role == "viewer" %}selected{% endif %}>Chỉ xem</option>
-          <option value="editor" {% if m.role == "editor" %}selected{% endif %}>Chỉnh sửa</option>
-        </select>
-        <button type="button" class="tt-btn tt-btn-danger tt-btn-sm" data-member-remove-uid="{{ m.user_id }}">Xóa</button>
-      </div>
-      {% endif %}
-    </div>
-    {% endfor %}
-  </div>
-</section>
-{% endif %}
 
       <section data-share-panel="links" class="tt-stack" style="display:none;">
         {% if can_manage %}
@@ -670,57 +416,6 @@
         {% endif %}
       </section>
 
-{% if is_member %}
-<section id="tt-inline-members-card" class="tt-card tt-no-print" style="margin-bottom:14px;">
-  <div class="tt-between">
-    <div>
-      <strong style="font-size:1rem;">Thành viên đã tham gia &amp; Quyền hạn</strong>
-      <div id="tt-inline-members-summary" class="tt-row tt-tabular" style="gap:6px;margin-top:6px;">
-        <span class="tt-badge tt-badge-primary">Tổng: {{ member_count }}</span>
-        <span class="tt-badge">Chỉnh sửa: {{ editor_count }}</span>
-        <span class="tt-badge">Chỉ xem: {{ viewer_count }}</span>
-      </div>
-    </div>
-    <button type="button" class="tt-btn tt-btn-outline tt-btn-sm" onclick="ttOpenShareModal('members')">
-      {% if can_manage %}Quản lý &amp; Mời thành viên{% else %}Chi tiết &amp; Rời chuyến{% endif %}
-    </button>
-  </div>
-
-  <div id="tt-inline-members-list" class="tt-stack" style="gap:8px;margin-top:10px;">
-    {% for m in members %}
-    <div class="tt-member-row" style="align-items:flex-start;">
-      <div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:5px;">
-        <div class="tt-row" style="gap:6px;">
-          <strong>{{ m.display_name }}</strong>
-          {% if !m.username.is_empty() %}<span class="tt-muted" style="font-size:0.82rem;">@{{ m.username }}</span>{% endif %}
-          {% if m.is_me %}<span class="tt-badge tt-badge-primary">Bạn</span>{% endif %}
-          <span class="tt-badge {% if m.role == "owner" %}tt-badge-primary{% endif %}">{{ m.role_label }}</span>
-        </div>
-        <div class="tt-row tt-tabular" style="gap:6px;font-size:0.78rem;color:var(--text-muted);">
-          <span>Tham gia: {{ m.joined_at_text }}</span>
-          <span class="tt-badge">{% if m.notify %}Nhận thông báo{% else %}Tắt thông báo{% endif %}</span>
-        </div>
-        <div class="tt-row" style="gap:6px;">
-          {% for b in m.permissions_badges %}
-          <span class="tt-badge">{{ b }}</span>
-          {% endfor %}
-        </div>
-        <div class="tt-muted" style="font-size:0.8rem;">{{ m.permissions_summary }}</div>
-      </div>
-      {% if can_manage && m.role != "owner" %}
-      <div class="tt-row" style="gap:6px;flex-shrink:0;">
-        <select class="tt-select" style="width:auto;min-height:36px;padding:4px 10px;font-size:0.84rem;" aria-label="Đổi vai trò thành viên" data-member-role-uid="{{ m.user_id }}">
-          <option value="viewer" {% if m.role == "viewer" %}selected{% endif %}>Chỉ xem</option>
-          <option value="editor" {% if m.role == "editor" %}selected{% endif %}>Chỉnh sửa</option>
-        </select>
-        <button type="button" class="tt-btn tt-btn-danger tt-btn-sm" data-member-remove-uid="{{ m.user_id }}">Xóa</button>
-      </div>
-      {% endif %}
-    </div>
-    {% endfor %}
-  </div>
-</section>
-{% endif %}
 
       <section data-share-panel="members" class="tt-stack" style="display:none;">
         <div class="tt-stack" style="gap:10px;">
@@ -782,60 +477,19 @@
         {% endif %}
       </section>
 
-{% if is_member %}
-<section id="tt-inline-members-card" class="tt-card tt-no-print" style="margin-bottom:14px;">
-  <div class="tt-between">
-    <div>
-      <strong style="font-size:1rem;">Thành viên đã tham gia &amp; Quyền hạn</strong>
-      <div id="tt-inline-members-summary" class="tt-row tt-tabular" style="gap:6px;margin-top:6px;">
-        <span class="tt-badge tt-badge-primary">Tổng: {{ member_count }}</span>
-        <span class="tt-badge">Chỉnh sửa: {{ editor_count }}</span>
-        <span class="tt-badge">Chỉ xem: {{ viewer_count }}</span>
-      </div>
-    </div>
-    <button type="button" class="tt-btn tt-btn-outline tt-btn-sm" onclick="ttOpenShareModal('members')">
-      {% if can_manage %}Quản lý &amp; Mời thành viên{% else %}Chi tiết &amp; Rời chuyến{% endif %}
-    </button>
-  </div>
-
-  <div id="tt-inline-members-list" class="tt-stack" style="gap:8px;margin-top:10px;">
-    {% for m in members %}
-    <div class="tt-member-row" style="align-items:flex-start;">
-      <div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:5px;">
-        <div class="tt-row" style="gap:6px;">
-          <strong>{{ m.display_name }}</strong>
-          {% if !m.username.is_empty() %}<span class="tt-muted" style="font-size:0.82rem;">@{{ m.username }}</span>{% endif %}
-          {% if m.is_me %}<span class="tt-badge tt-badge-primary">Bạn</span>{% endif %}
-          <span class="tt-badge {% if m.role == "owner" %}tt-badge-primary{% endif %}">{{ m.role_label }}</span>
-        </div>
-        <div class="tt-row tt-tabular" style="gap:6px;font-size:0.78rem;color:var(--text-muted);">
-          <span>Tham gia: {{ m.joined_at_text }}</span>
-          <span class="tt-badge">{% if m.notify %}Nhận thông báo{% else %}Tắt thông báo{% endif %}</span>
-        </div>
-        <div class="tt-row" style="gap:6px;">
-          {% for b in m.permissions_badges %}
-          <span class="tt-badge">{{ b }}</span>
-          {% endfor %}
-        </div>
-        <div class="tt-muted" style="font-size:0.8rem;">{{ m.permissions_summary }}</div>
-      </div>
-      {% if can_manage && m.role != "owner" %}
-      <div class="tt-row" style="gap:6px;flex-shrink:0;">
-        <select class="tt-select" style="width:auto;min-height:36px;padding:4px 10px;font-size:0.84rem;" aria-label="Đổi vai trò thành viên" data-member-role-uid="{{ m.user_id }}">
-          <option value="viewer" {% if m.role == "viewer" %}selected{% endif %}>Chỉ xem</option>
-          <option value="editor" {% if m.role == "editor" %}selected{% endif %}>Chỉnh sửa</option>
-        </select>
-        <button type="button" class="tt-btn tt-btn-danger tt-btn-sm" data-member-remove-uid="{{ m.user_id }}">Xóa</button>
-      </div>
-      {% endif %}
-    </div>
-    {% endfor %}
-  </div>
-</section>
-{% endif %}
     </div>
   </div>
 </div>
+
+{% if is_member %}
+<div id="tt-trip-widgets" class="tt-stack tt-no-print" style="gap:14px;margin-top:16px;">
+  <section id="tt-expenses-card" class="tt-card" data-tt-widget="trip-expenses" data-trip-id="{{ trip.id }}" data-can-edit="{% if can_edit %}1{% else %}0{% endif %}" data-current-user-id="{{ current_user_id }}"></section>
+  <section id="tt-checklist-card" class="tt-card" data-tt-widget="trip-checklist" data-trip-id="{{ trip.id }}" data-can-edit="{% if can_edit %}1{% else %}0{% endif %}" data-current-user-id="{{ current_user_id }}"></section>
+  <section id="tt-photos-card" class="tt-card" data-tt-widget="trip-photos" data-trip-id="{{ trip.id }}" data-can-edit="{% if can_edit %}1{% else %}0{% endif %}" data-can-manage="{% if can_manage %}1{% else %}0{% endif %}" data-current-user-id="{{ current_user_id }}"></section>
+  <section id="tt-collab-card" class="tt-card" data-tt-widget="trip-collab" data-trip-id="{{ trip.id }}" data-can-manage="{% if can_manage %}1{% else %}0{% endif %}" data-current-user-id="{{ current_user_id }}"></section>
+</div>
+{% endif %}
+<script type="application/json" id="tt-page-ctx">{"tripId":"{{ trip.id }}","isMember":{% if is_member %}true{% else %}false{% endif %},"canEdit":{% if can_edit %}true{% else %}false{% endif %},"canManage":{% if can_manage %}true{% else %}false{% endif %},"hideCosts":{% if hide_costs_in_share %}true{% else %}false{% endif %},"currentUserId":"{{ current_user_id }}"}</script>
 
 {% if can_edit %}
 <div id="tt-notify-modal" class="tt-modal-backdrop" aria-hidden="true">
@@ -1677,4 +1331,10 @@
     document.addEventListener('DOMContentLoaded', syncPublicUrlBox);
   })();
 </script>
+{% if is_member %}
+<script src="/assets/js/widgets/trip-expenses.js"></script>
+<script src="/assets/js/widgets/trip-checklist.js"></script>
+<script src="/assets/js/widgets/trip-photos.js"></script>
+<script src="/assets/js/widgets/trip-collab.js"></script>
+{% endif %}
 {% endblock %}

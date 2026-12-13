@@ -202,29 +202,22 @@ struct ReminderSettings {
 impl Default for ReminderSettings {
     fn default() -> Self {
         Self {
-            enabled: true,
-            before_stop_enabled: true,
-            before_stop_minutes: 30,
-            departure_enabled: true,
-            quiet_hours_enabled: false,
-            quiet_hours_start: 22 * 60,
-            quiet_hours_end: 7 * 60,
-            allow_early_sunrise_in_quiet_hours: true,
+            enabled: crate::api::ops::DEFAULT_REMINDER_ENABLED,
+            before_stop_enabled: crate::api::ops::DEFAULT_BEFORE_STOP_ENABLED,
+            before_stop_minutes: crate::api::ops::DEFAULT_BEFORE_STOP_MINUTES,
+            departure_enabled: crate::api::ops::DEFAULT_DEPARTURE_ENABLED,
+            quiet_hours_enabled: crate::api::ops::DEFAULT_QUIET_HOURS_ENABLED,
+            quiet_hours_start: crate::api::ops::DEFAULT_QUIET_HOURS_START_MINUTES,
+            quiet_hours_end: crate::api::ops::DEFAULT_QUIET_HOURS_END_MINUTES,
+            allow_early_sunrise_in_quiet_hours:
+                crate::api::ops::DEFAULT_ALLOW_EARLY_SUNRISE_IN_QUIET_HOURS,
             muted_trip_ids: HashSet::new(),
         }
     }
 }
 
 fn parse_hhmm_minutes(s: &str) -> Option<i32> {
-    let trimmed = s.trim();
-    let (h_str, m_str) = trimmed.split_once(':')?;
-    let h: i32 = h_str.parse().ok()?;
-    let m: i32 = m_str.parse().ok()?;
-    if (0..=23).contains(&h) && (0..=59).contains(&m) {
-        Some(h * 60 + m)
-    } else {
-        None
-    }
+    crate::api::ops::parse_hhmm_minutes(s)
 }
 
 fn extract_departure_hhmm(departure: Option<&str>) -> Option<String> {

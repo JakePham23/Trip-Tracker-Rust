@@ -2,6 +2,7 @@ mod admin;
 mod api;
 mod http;
 mod mail;
+mod services;
 mod state;
 mod ui;
 mod worker;

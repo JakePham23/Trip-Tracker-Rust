@@ -2415,25 +2415,6 @@ fn resolve_safe_storage_path(base_dir: &Path, key: &str) -> Option<PathBuf> {
     Some(base_dir.join(shard).join(rest))
 }
 
-fn detect_image_magic_mime(buf: &[u8]) -> Option<&'static str> {
-    if buf.len() >= 3 && buf[0] == 0xFF && buf[1] == 0xD8 && buf[2] == 0xFF {
-        return Some("image/jpeg");
-    }
-    if buf.len() >= 8 && &buf[..8] == b"\x89PNG\r\n\x1a\n" {
-        return Some("image/png");
-    }
-    if buf.len() >= 12 && &buf[..4] == b"RIFF" && &buf[8..12] == b"WEBP" {
-        return Some("image/webp");
-    }
-    if buf.len() >= 6 && (&buf[..6] == b"GIF87a" || &buf[..6] == b"GIF89a") {
-        return Some("image/gif");
-    }
-    if buf.len() >= 12 && &buf[4..8] == b"ftyp" {
-        return Some("image/avif");
-    }
-    None
-}
-
 type ParsedMultipart = (Option<Vec<u8>>, Option<String>, Option<String>);
 
 fn parse_multipart_form(content_type: &str, body: &[u8]) -> Option<ParsedMultipart> {
@@ -2744,13 +2725,13 @@ async fn handle_photos_upload(
         );
     }
 
-    let Some(mime_type) = detect_image_magic_mime(&file_buf) else {
+    if crate::services::media::detect_image_magic_mime(&file_buf).is_none() {
         return api_error(
             StatusCode::BAD_REQUEST,
             "VALIDATION_ERROR",
             "Định dạng tệp không hợp lệ. Chỉ chấp nhận ảnh JPEG, PNG, WebP, GIF hoặc HEIF/AVIF.",
         );
-    };
+    }
 
     let caption = caption_raw
         .map(|s| s.trim().to_string())
@@ -2799,18 +2780,34 @@ async fn handle_photos_upload(
         );
     }
 
-    let ext = match mime_type {
-        "image/jpeg" => "jpg",
-        "image/png" => "png",
-        "image/gif" => "gif",
-        "image/avif" => "avif",
-        _ => "webp",
+    let size_bytes = file_buf.len() as i32;
+    let (file_buf, processed) = match tokio::task::spawn_blocking(move || {
+        let res = crate::services::media::process_uploaded_image(&file_buf);
+        (file_buf, res)
+    })
+    .await
+    {
+        Ok((buf, Ok(p))) => (buf, p),
+        Ok((_, Err(_))) => {
+            return api_error(
+                StatusCode::BAD_REQUEST,
+                "VALIDATION_ERROR",
+                "Định dạng tệp không hợp lệ hoặc ảnh bị lỗi. Chỉ chấp nhận ảnh JPEG, PNG, WebP, GIF hoặc AVIF.",
+            );
+        }
+        Err(_) => {
+            return api_error(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "INTERNAL_ERROR",
+                "Không thể xử lý tệp ảnh.",
+            );
+        }
     };
 
     let full_uuid = Uuid::new_v4().to_string();
-    let full_key = format!("{}/{}.{}", &full_uuid[..2], full_uuid, ext);
+    let full_key = format!("{}/{}.{}", &full_uuid[..2], full_uuid, processed.ext);
     let thumb_uuid = Uuid::new_v4().to_string();
-    let thumb_key = format!("{}/{}.{}", &thumb_uuid[..2], thumb_uuid, ext);
+    let thumb_key = format!("{}/{}.{}", &thumb_uuid[..2], thumb_uuid, processed.ext);
 
     let Some(full_path) = resolve_safe_storage_path(&state.config.storage_dir, &full_key) else {
         return api_error(
@@ -2834,7 +2831,7 @@ async fn handle_photos_upload(
         let _ = fs::create_dir_all(p).await;
     }
     if fs::write(&full_path, &file_buf).await.is_err()
-        || fs::write(&thumb_path, &file_buf).await.is_err()
+        || fs::write(&thumb_path, &processed.thumb_bytes).await.is_err()
     {
         let _ = fs::remove_file(&full_path).await;
         let _ = fs::remove_file(&thumb_path).await;
@@ -2846,11 +2843,11 @@ async fn handle_photos_upload(
     }
 
     let photo_id = Uuid::new_v4().to_string();
-    let size_bytes = file_buf.len() as i32;
+    let thumb_size_bytes = processed.thumb_bytes.len() as i32;
     let row = match sqlx::query(
         r#"
         INSERT INTO photos (id, trip_id, stop_id, uploaded_by, caption, storage_key, thumb_key, mime_type, width, height, size_bytes, thumb_size_bytes)
-        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 1200, 900, $9, $9)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
         RETURNING id, trip_id, stop_id, uploaded_by, caption, mime_type, width, height, size_bytes, thumb_size_bytes, created_at
         "#,
     )
@@ -2861,8 +2858,11 @@ async fn handle_photos_upload(
     .bind(&caption)
     .bind(&full_key)
     .bind(&thumb_key)
-    .bind(mime_type)
+    .bind(processed.mime_type)
+    .bind(processed.width)
+    .bind(processed.height)
     .bind(size_bytes)
+    .bind(thumb_size_bytes)
     .fetch_one(state.pool())
     .await
     {

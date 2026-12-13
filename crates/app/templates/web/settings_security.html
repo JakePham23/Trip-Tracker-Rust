@@ -9,47 +9,67 @@
   <div class="tt-grid-2">
     <section class="tt-card">
       <h2 class="tt-h2">Xác thực hai lớp (2FA / TOTP)</h2>
-      <p class="tt-muted">Trạng thái: {% if has_2fa %}<strong style="color:var(--success);">Đã bật</strong>{% else %}<strong>Chưa bật</strong>{% endif %}</p>
+      <p class="tt-muted">Trạng thái: <span id="twofa-status">{% if has_2fa %}<strong style="color:var(--success);">Đã bật</strong>{% else %}<strong>Chưa bật</strong>{% endif %}</span></p>
       <div class="tt-row">
         {% if !has_2fa %}
-          <button type="button" class="tt-btn tt-btn-primary tt-btn-sm" onclick="setup2fa()">Thiết lập 2FA</button>
+          <button type="button" id="twofa-setup-btn" class="tt-btn tt-btn-primary tt-btn-sm">Thiết lập 2FA</button>
         {% else %}
-          <button type="button" class="tt-btn tt-btn-danger tt-btn-sm" onclick="disable2fa()">Tắt 2FA</button>
+          <button type="button" id="twofa-disable-toggle-btn" class="tt-btn tt-btn-danger tt-btn-sm">Tắt 2FA</button>
         {% endif %}
       </div>
-      <div id="twofa-box" class="tt-alert" style="display:none;"></div>
+      <div id="twofa-box" class="tt-alert" style="display:none;margin-top:12px;"></div>
+      {% if has_2fa %}
+      <div id="twofa-disable-box" class="tt-alert" style="display:none;margin-top:12px;">
+        <form id="twofa-disable-form">
+          <div class="tt-field">
+            <label class="tt-label" for="twofa-disable-code">Nhập mã OTP 6 chữ số hoặc mã dự phòng để tắt 2FA</label>
+            <input class="tt-input" id="twofa-disable-code" maxlength="32" required autocomplete="one-time-code" placeholder="000000">
+          </div>
+          <div id="twofa-disable-error" style="display:none;color:var(--danger);font-size:0.86rem;margin-bottom:8px;"></div>
+          <button type="submit" id="twofa-disable-submit" class="tt-btn tt-btn-danger tt-btn-sm">Xác nhận tắt 2FA</button>
+        </form>
+      </div>
+      {% endif %}
     </section>
 
     <section class="tt-card">
       <h2 class="tt-h2">Dữ liệu cá nhân (Nghị định 13/2023)</h2>
       <p class="tt-muted">Bạn có thể tải xuống toàn bộ dữ liệu hoặc yêu cầu xóa tài khoản.</p>
-      <div class="tt-row">
+      <div class="tt-row" style="margin-bottom:16px;">
         <a class="tt-btn tt-btn-outline tt-btn-sm" href="/api/account/export">Xuất dữ liệu JSON</a>
+      </div>
+      <div style="border-top:1px solid var(--border);padding-top:14px;">
+        <h3 class="tt-h3" style="color:var(--danger);margin-top:0;">Xóa tài khoản vĩnh viễn</h3>
+        <p class="tt-muted" style="font-size:0.86rem;">Hành động này xóa phiên đăng nhập, hồ sơ, chuyến đi riêng tư và không thể hoàn tác.</p>
+        <form id="delete-account-form">
+          <div class="tt-field">
+            <span class="tt-label">Xử lý bài viết đã đăng công khai:</span>
+            <label style="display:flex;align-items:center;gap:8px;margin-top:6px;font-size:0.9rem;">
+              <input type="radio" name="publishedPostsAction" value="anonymize" checked>
+              <span>Ẩn danh tác giả (giữ lại bài viết trên cộng đồng)</span>
+            </label>
+            <label style="display:flex;align-items:center;gap:8px;margin-top:6px;font-size:0.9rem;">
+              <input type="radio" name="publishedPostsAction" value="delete">
+              <span>Xóa toàn bộ bài viết đã đăng</span>
+            </label>
+          </div>
+          <div class="tt-field">
+            <label class="tt-label" for="delete-confirm-phrase">Nhập chính xác <code>XOA TAI KHOAN</code> để xác nhận</label>
+            <input class="tt-input" id="delete-confirm-phrase" required autocomplete="off" placeholder="XOA TAI KHOAN">
+          </div>
+          <div class="tt-field">
+            <label class="tt-label" for="delete-confirm-password">Mật khẩu hiện tại (bỏ trống nếu đăng nhập bằng Google)</label>
+            <input class="tt-input" id="delete-confirm-password" type="password" autocomplete="current-password">
+          </div>
+          <div id="delete-account-error" style="display:none;color:var(--danger);font-size:0.86rem;margin-bottom:8px;"></div>
+          <button type="submit" id="delete-account-btn" class="tt-btn tt-btn-danger tt-btn-sm">Xóa tài khoản vĩnh viễn</button>
+        </form>
       </div>
     </section>
   </div>
 {% endif %}
 {% endblock %}
 {% block scripts %}
-<script>
-  async function setup2fa() {
-    try {
-      var res = await ttApi('/api/auth/2fa/setup', { method: 'POST', body: {} });
-      var box = document.getElementById('twofa-box');
-      if (box) {
-        box.textContent = 'Mã bí mật TOTP: ' + (res.secret || JSON.stringify(res));
-        box.style.display = 'block';
-      }
-    } catch (e) { ttToast(e.message, true); }
-  }
-  async function disable2fa() {
-    var code = prompt('Nhập mã OTP hoặc mật khẩu xác nhận:');
-    if (!code) return;
-    try {
-      await ttApi('/api/auth/2fa/disable', { method: 'POST', body: { code: code } });
-      ttToast('Đã tắt 2FA');
-      window.location.reload();
-    } catch (e) { ttToast(e.message, true); }
-  }
-</script>
+<script src="/vendor/qrcode.min.js"></script>
+<script src="/assets/js/widgets/auth-account.js"></script>
 {% endblock %}
