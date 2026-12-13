@@ -6,13 +6,12 @@ use serde_json::json;
 use common::{TestHarness, fetch_seeded_place_id, run_suite};
 
 async fn test_content_pipeline_and_worker_process(h: &TestHarness) {
-    let ip = h.next_ip();
-    let (admin_id, admin_cookie) = h
+    let (admin_id, ip, admin_cookie) = h
         .register_and_login(
             "pipeline-admin@example.com",
+            "pipelineadmin",
             "StrongPassword#2026!",
             "Pipeline Admin",
-            &ip,
         )
         .await;
 
@@ -77,7 +76,7 @@ async fn test_content_pipeline_and_worker_process(h: &TestHarness) {
             false,
             Method::POST,
             "/api/internal/content-pipeline/process",
-            &ip,
+            "",
             None,
             &[
                 ("host", "localhost:3000"),

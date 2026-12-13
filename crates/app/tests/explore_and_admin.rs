@@ -7,8 +7,8 @@ use common::{parse_json, run_suite, TestHarness};
 #[tokio::test]
 async fn suite_explore_and_admin() {
     run_suite(|h| async move {
-        test_explore_endpoint_and_pagination(h).await;
-        test_admin_health_and_overview(h).await;
+        test_explore_endpoint_and_pagination(&h).await;
+        test_admin_health_and_overview(&h).await;
     })
     .await;
 }
@@ -29,12 +29,11 @@ async fn test_explore_endpoint_and_pagination(h: &TestHarness) {
 }
 
 async fn test_admin_health_and_overview(h: &TestHarness) {
-    let ip = h.next_ip();
     let (h_status, _, h_bytes) = h
         .request_admin(
             Method::GET,
             "/api/health?readiness=1",
-            &ip,
+            "",
             &[("host", "127.0.0.1:3100")],
             None,
         )
@@ -53,7 +52,7 @@ async fn test_admin_health_and_overview(h: &TestHarness) {
         .request_admin(
             Method::GET,
             "/api/overview",
-            &ip,
+            "",
             &[("host", "127.0.0.1:3100")],
             None,
         )
@@ -69,7 +68,7 @@ async fn test_admin_health_and_overview(h: &TestHarness) {
         .request_admin(
             Method::GET,
             "/api/analytics/overview",
-            &ip,
+            "",
             &[("host", "127.0.0.1:3100")],
             None,
         )

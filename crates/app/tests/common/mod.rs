@@ -88,6 +88,14 @@ impl TestHarness {
         }
     }
 
+    pub fn pool(&self) -> &sqlx::PgPool {
+        self.state.pool()
+    }
+
+    pub fn state(&self) -> &Arc<AppState> {
+        &self.state
+    }
+
     pub fn next_ip(&self) -> String {
         let n = self.ip_seq.fetch_add(1, Ordering::Relaxed);
         let hi = (n / 250) % 250 + 1;
@@ -106,8 +114,10 @@ impl TestHarness {
     ) -> (StatusCode, HeaderMap, Vec<u8>) {
         let mut builder = Request::builder()
             .method(method)
-            .uri(path)
-            .header("x-forwarded-for", ip);
+            .uri(path);
+        if !ip.is_empty() {
+            builder = builder.header("x-forwarded-for", ip);
+        }
         if let Some(c) = cookie {
             builder = builder.header(header::COOKIE, c);
         }
@@ -132,6 +142,71 @@ impl TestHarness {
         let bytes = to_bytes(res.into_body(), 10 * 1024 * 1024)
             .await
             .expect("read body");
+        (status, headers, bytes.to_vec())
+    }
+
+    pub async fn json_as_ip(
+        &self,
+        method: Method,
+        path: &str,
+        ip: &str,
+        cookie: Option<&str>,
+        body: Option<Value>,
+    ) -> (StatusCode, HeaderMap, Value) {
+        let origin = if matches!(method, Method::POST | Method::PUT | Method::PATCH | Method::DELETE) {
+            Some("http://localhost:3000")
+        } else {
+            None
+        };
+        let (status, headers, bytes) = self
+            .request_web(method, path, ip, cookie, origin, body)
+            .await;
+        let json = if bytes.is_empty() {
+            Value::Null
+        } else {
+            serde_json::from_slice(&bytes).unwrap_or_else(|_| {
+                Value::String(String::from_utf8_lossy(&bytes).into_owned())
+            })
+        };
+        (status, headers, json)
+    }
+
+    pub async fn request_raw(
+        &self,
+        is_admin: bool,
+        method: Method,
+        path: &str,
+        ip: &str,
+        cookie: Option<&str>,
+        extra_headers: &[(&str, &str)],
+        body: Option<Vec<u8>>,
+    ) -> (StatusCode, HeaderMap, Vec<u8>) {
+        let mut builder = Request::builder()
+            .method(method)
+            .uri(path);
+        if !ip.is_empty() {
+            builder = builder.header("x-forwarded-for", ip);
+        }
+        if let Some(c) = cookie {
+            builder = builder.header(header::COOKIE, c);
+        }
+        for &(k, v) in extra_headers {
+            builder = builder.header(k, v);
+        }
+        let req = builder
+            .body(body.map(Body::from).unwrap_or_else(Body::empty))
+            .expect("build raw req");
+        let app = if is_admin {
+            self.admin_app.clone()
+        } else {
+            self.web_app.clone()
+        };
+        let res = app.oneshot(req).await.expect("oneshot raw");
+        let status = res.status();
+        let headers = res.headers().clone();
+        let bytes = to_bytes(res.into_body(), 10 * 1024 * 1024)
+            .await
+            .expect("read raw body");
         (status, headers, bytes.to_vec())
     }
 
@@ -181,8 +256,10 @@ impl TestHarness {
     ) -> (StatusCode, HeaderMap, Vec<u8>) {
         let mut builder = Request::builder()
             .method(method)
-            .uri(path)
-            .header("x-forwarded-for", ip);
+            .uri(path);
+        if !ip.is_empty() {
+            builder = builder.header("x-forwarded-for", ip);
+        }
         for &(k, v) in extra_headers {
             builder = builder.header(k, v);
         }
@@ -227,6 +304,7 @@ impl TestHarness {
                     "username": username,
                     "password": password,
                     "displayName": display_name,
+                    "acceptedTerms": true,
                 })),
             )
             .await;
@@ -237,11 +315,16 @@ impl TestHarness {
             String::from_utf8_lossy(&bytes)
         );
         let body = parse_json(&bytes);
-        let user_id = body["user"]["id"]
-            .as_str()
-            .expect("user.id in register")
-            .to_string();
         if let Some(cookie) = extract_session_cookie(&headers) {
+            let user_id = if let Some(id) = body["user"]["id"].as_str() {
+                id.to_string()
+            } else {
+                sqlx::query_scalar::<_, String>("SELECT id FROM users WHERE email = $1")
+                    .bind(email)
+                    .fetch_one(self.pool())
+                    .await
+                    .expect("fetch user id after register")
+            };
             return (user_id, ip, cookie);
         }
         let (l_status, l_headers, l_bytes) = self
@@ -263,6 +346,12 @@ impl TestHarness {
             "login failed: {}",
             String::from_utf8_lossy(&l_bytes)
         );
+        let l_body = parse_json(&l_bytes);
+        let user_id = l_body["user"]["id"]
+            .as_str()
+            .or_else(|| body["user"]["id"].as_str())
+            .expect("user.id in login")
+            .to_string();
         let cookie = extract_session_cookie(&l_headers).expect("session cookie on login");
         (user_id, ip, cookie)
     }
@@ -277,15 +366,27 @@ impl TestHarness {
 
 pub async fn run_suite<F, Fut>(f: F)
 where
-    F: FnOnce(&TestHarness) -> Fut,
+    F: FnOnce(TestHarness) -> Fut,
     Fut: Future<Output = ()>,
 {
     let harness = TestHarness::new().await;
-    let result = AssertUnwindSafe(f(&harness)).catch_unwind().await;
-    harness.shutdown().await;
+    let state = harness.state.clone();
+    let temp_dir = harness.temp_dir.clone();
+    let result = AssertUnwindSafe(f(harness)).catch_unwind().await;
+    AppState::shutdown_for_test(state).await;
+    let _ = std::fs::remove_dir_all(&temp_dir);
     if let Err(payload) = result {
         std::panic::resume_unwind(payload);
     }
+}
+
+pub async fn fetch_seeded_place_id(pool: &sqlx::PgPool) -> String {
+    sqlx::query_scalar::<_, String>(
+        "SELECT id::text FROM places WHERE is_active = true ORDER BY id ASC LIMIT 1",
+    )
+    .fetch_one(pool)
+    .await
+    .expect("seeded place id")
 }
 
 pub fn parse_json(bytes: &[u8]) -> Value {

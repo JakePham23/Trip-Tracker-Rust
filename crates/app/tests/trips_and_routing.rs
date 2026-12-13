@@ -29,15 +29,20 @@ fn build_multipart_png(field_name: &str, filename: &str, png_bytes: &[u8]) -> (S
 }
 
 async fn test_trips_itinerary_extras_and_pwa(h: &TestHarness) {
-    let ip = h.next_ip();
-    let (user_id, cookie) = h
+    let (user_id, ip, cookie) = h
         .register_and_login(
             "trips-owner@example.com",
+            "tripsowner",
             "StrongPassword#2026!",
             "Trip Owner",
-            &ip,
         )
         .await;
+
+    sqlx::query("UPDATE users SET email_verified_at = COALESCE(email_verified_at, NOW()) WHERE id = $1")
+        .bind(&user_id)
+        .execute(h.pool())
+        .await
+        .expect("verify email");
 
     // 1. Create public trip without startDate (nullable start_date)
     let (c_status, _, c_body) = h
@@ -56,24 +61,29 @@ async fn test_trips_itinerary_extras_and_pwa(h: &TestHarness) {
         .await;
     assert_eq!(c_status, StatusCode::CREATED, "create trip: {c_body}");
     let trip_id = c_body["trip"]["id"].as_str().expect("trip.id").to_string();
-    let day_id = c_body["days"][0]["id"]
+    let day_id = c_body["trip"]["days"][0]["id"]
         .as_str()
-        .expect("days[0].id")
+        .expect("trip.days[0].id")
         .to_string();
 
-    // 2. Export .ics with nullable start_date -> must succeed (200 text/calendar)
+    // 2. Export .ics with nullable start_date + anchorDate -> must succeed (200 text/calendar)
     let (ics_status, ics_headers, ics_bytes) = h
         .request_raw(
             false,
             Method::GET,
-            &format!("/api/trips/{trip_id}/export.ics"),
+            &format!("/api/trips/{trip_id}/export.ics?anchorDate=2026-12-20"),
             &ip,
             Some(&cookie),
             &[("host", "localhost:3000")],
             None,
         )
         .await;
-    assert_eq!(ics_status, StatusCode::OK, "export.ics failed");
+    assert_eq!(
+        ics_status,
+        StatusCode::OK,
+        "export.ics failed: {}",
+        String::from_utf8_lossy(&ics_bytes)
+    );
     let ics_ct = ics_headers
         .get("content-type")
         .and_then(|v| v.to_str().ok())
@@ -96,8 +106,9 @@ async fn test_trips_itinerary_extras_and_pwa(h: &TestHarness) {
             Some(json!({
                 "dayId": day_id,
                 "placeId": place_id,
-                "customTitle": "Pho Thin Bo Ho",
-                "category": "food",
+                "customName": "Pho Thin Bo Ho",
+                "category": "an-uong",
+                "startTime": "08:00",
                 "lat": 21.0285,
                 "lng": 105.8542,
             })),
@@ -115,8 +126,9 @@ async fn test_trips_itinerary_extras_and_pwa(h: &TestHarness) {
             Some(&cookie),
             Some(json!({
                 "dayId": day_id,
-                "customTitle": "Secret Boutique Hotel",
-                "category": "lodging",
+                "customName": "Secret Boutique Hotel",
+                "category": "luu-tru",
+                "startTime": "20:00",
                 "lat": 21.0330,
                 "lng": 105.8500,
             })),
@@ -132,7 +144,7 @@ async fn test_trips_itinerary_extras_and_pwa(h: &TestHarness) {
             &ip,
             Some(&cookie),
             Some(json!({
-                "customTitle": "Pho Thin Updated",
+                "customName": "Pho Thin Updated",
                 "version": stop1_ver + 99,
             })),
         )
@@ -206,10 +218,12 @@ async fn test_trips_itinerary_extras_and_pwa(h: &TestHarness) {
             Some(&cookie),
             Some(json!({
                 "title": "Bun Cha",
-                "category": "food",
+                "category": "an-uong",
                 "amountVnd": 120000,
                 "paidByUserId": user_id,
                 "splitMode": "equal",
+                "participantUserIds": [user_id],
+                "participantUserIds": [user_id],
             })),
         )
         .await;
@@ -223,7 +237,7 @@ async fn test_trips_itinerary_extras_and_pwa(h: &TestHarness) {
             Some(&cookie),
             Some(json!({
                 "title": "Raincoat",
-                "category": "gear",
+                "category": "trang-phuc",
             })),
         )
         .await;
@@ -236,12 +250,13 @@ async fn test_trips_itinerary_extras_and_pwa(h: &TestHarness) {
             &ip,
             Some(&cookie),
             Some(json!({
-                "kind": "add_stop",
+                "kind": "add",
                 "reason": "Great coffee spot nearby",
                 "payload": {
                     "dayId": day_id,
-                    "customTitle": "Egg Coffee",
+                    "customName": "Egg Coffee",
                     "category": "cafe",
+                    "startTime": "15:00",
                 },
             })),
         )
@@ -273,7 +288,23 @@ async fn test_trips_itinerary_extras_and_pwa(h: &TestHarness) {
         .await;
     assert_eq!(sh_status, StatusCode::OK, "share patch: {sh_body}");
 
-    // 9. PWA /assets-manifest.json, /sw.js, and public trip OG PNG
+    // 9. Make trip public, then check PWA /assets-manifest.json, /sw.js, and public trip OG PNG
+    let (pub_status, _, pub_body) = h
+        .json_as_ip(
+            Method::PATCH,
+            &format!("/api/trips/{trip_id}"),
+            &ip,
+            Some(&cookie),
+            Some(json!({ "visibility": "public" })),
+        )
+        .await;
+    assert_eq!(pub_status, StatusCode::OK, "publish trip: {pub_body}");
+    assert_eq!(
+        pub_body["trip"]["visibility"].as_str(),
+        Some("public"),
+        "expected public visibility: {pub_body}"
+    );
+
     let (am_status, _, am_body) = h
         .json_as_ip(Method::GET, "/assets-manifest.json", &ip, None, None)
         .await;
@@ -310,7 +341,12 @@ async fn test_trips_itinerary_extras_and_pwa(h: &TestHarness) {
             None,
         )
         .await;
-    assert_eq!(og_status, StatusCode::OK, "trip OG PNG failed");
+    assert_eq!(
+        og_status,
+        StatusCode::OK,
+        "trip OG PNG failed ({og_status}): {}",
+        String::from_utf8_lossy(&og_bytes)
+    );
     let og_ct = og_headers
         .get("content-type")
         .and_then(|v| v.to_str().ok())

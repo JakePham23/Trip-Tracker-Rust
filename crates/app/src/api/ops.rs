@@ -302,7 +302,7 @@ fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
     diff == 0
 }
 
-fn verify_worker_headers(headers: &HeaderMap) -> Result<(), Response> {
+fn verify_worker_headers(state: &AppState, headers: &HeaderMap) -> Result<(), Response> {
     if let Some(proxy_header) = find_external_proxy_header(headers) {
         return Err(api_error(
             StatusCode::FORBIDDEN,
@@ -310,10 +310,14 @@ fn verify_worker_headers(headers: &HeaderMap) -> Result<(), Response> {
             &format!("Từ chối truy cập điểm cuối nội bộ từ lưu lượng bên ngoài ({proxy_header})."),
         ));
     }
-    let configured = std::env::var("WORKER_SHARED_SECRET")
-        .ok()
-        .map(|s| s.trim().to_string())
-        .filter(|s| !s.is_empty());
+    let configured = Some(state.config.worker_shared_secret.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .or_else(|| {
+            std::env::var("WORKER_SHARED_SECRET")
+                .ok()
+                .map(|s| s.trim().to_string())
+                .filter(|s| !s.is_empty())
+        });
     let Some(secret) = configured else {
         return Err(api_error(
             StatusCode::FORBIDDEN,
@@ -3617,7 +3621,7 @@ async fn handle_internal_admin_rpc(req: Request, op: String) -> Response {
 
 async fn handle_internal_analytics_rollup(req: Request) -> Response {
     let state = get_state().await;
-    if let Err(r) = verify_worker_headers(req.headers()) {
+    if let Err(r) = verify_worker_headers(&state, req.headers()) {
         return r;
     }
 
@@ -3672,7 +3676,7 @@ async fn handle_internal_analytics_rollup(req: Request) -> Response {
 
 async fn handle_internal_cleanup_run(req: Request) -> Response {
     let state = get_state().await;
-    if let Err(r) = verify_worker_headers(req.headers()) {
+    if let Err(r) = verify_worker_headers(&state, req.headers()) {
         return r;
     }
 
@@ -3766,7 +3770,7 @@ async fn handle_internal_cleanup_run(req: Request) -> Response {
 
 async fn handle_internal_content_pipeline_process(req: Request) -> Response {
     let state = get_state().await;
-    if let Err(r) = verify_worker_headers(req.headers()) {
+    if let Err(r) = verify_worker_headers(&state, req.headers()) {
         return r;
     }
 
@@ -3897,7 +3901,7 @@ async fn handle_internal_content_pipeline_process(req: Request) -> Response {
 
 async fn handle_internal_reminders_scan(req: Request) -> Response {
     let state = get_state().await;
-    if let Err(r) = verify_worker_headers(req.headers()) {
+    if let Err(r) = verify_worker_headers(&state, req.headers()) {
         return r;
     }
 

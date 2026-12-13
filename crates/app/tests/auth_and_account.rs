@@ -8,8 +8,8 @@ use common::{extract_session_cookie, generate_totp_code, parse_json, run_suite, 
 #[tokio::test]
 async fn suite_auth_and_account() {
     run_suite(|h| async move {
-        test_csrf_rejected_without_origin(h).await;
-        test_register_verify_login_2fa_and_delete(h).await;
+        test_csrf_rejected_without_origin(&h).await;
+        test_register_verify_login_2fa_and_delete(&h).await;
     })
     .await;
 }
@@ -161,7 +161,7 @@ async fn test_register_verify_login_2fa_and_delete(h: &TestHarness) {
         .await;
     assert_eq!(login_status, StatusCode::OK);
     let login_json = parse_json(&login_bytes);
-    assert_eq!(login_json["requires2fa"].as_bool(), Some(true));
+    assert_eq!(login_json["requiresMfa"].as_bool(), Some(true));
     let challenge_token = login_json["challengeToken"]
         .as_str()
         .expect("challengeToken");
@@ -199,6 +199,7 @@ async fn test_register_verify_login_2fa_and_delete(h: &TestHarness) {
             Some(json!({
                 "publishedPostsAction": "delete",
                 "confirmPhrase": "XOA TAI KHOAN",
+                "password": password,
             })),
         )
         .await;
@@ -210,8 +211,11 @@ async fn test_register_verify_login_2fa_and_delete(h: &TestHarness) {
     );
 
     // Session should now be invalid
-    let (after_status, _, _) = h
+    let (after_status, _, after_bytes) = h
         .request_web(Method::GET, "/api/auth/me", &ip2, Some(&cookie2), None, None)
         .await;
-    assert_eq!(after_status, StatusCode::UNAUTHORIZED);
+    assert_eq!(after_status, StatusCode::OK);
+    let after_json = parse_json(&after_bytes);
+    assert_eq!(after_json["authenticated"].as_bool(), Some(false));
+    assert!(after_json["user"].is_null());
 }
