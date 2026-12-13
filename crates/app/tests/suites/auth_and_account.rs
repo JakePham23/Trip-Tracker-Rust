@@ -1,17 +1,11 @@
-mod common;
-
 use axum::http::{Method, StatusCode};
 use serde_json::json;
 
-use common::{extract_session_cookie, generate_totp_code, parse_json, run_suite, TestHarness};
+use crate::common::{extract_session_cookie, generate_totp_code, parse_json, TestHarness};
 
-#[tokio::test]
-async fn suite_auth_and_account() {
-    run_suite(|h| async move {
-        test_csrf_rejected_without_origin(&h).await;
-        test_register_verify_login_2fa_and_delete(&h).await;
-    })
-    .await;
+pub async fn run(h: &TestHarness) {
+    test_csrf_rejected_without_origin(h).await;
+    test_register_verify_login_2fa_and_delete(h).await;
 }
 
 async fn test_csrf_rejected_without_origin(h: &TestHarness) {

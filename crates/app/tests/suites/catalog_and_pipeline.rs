@@ -1,9 +1,7 @@
-mod common;
-
 use axum::http::{Method, StatusCode};
 use serde_json::json;
 
-use common::{TestHarness, fetch_seeded_place_id, run_suite};
+use crate::common::{TestHarness, fetch_seeded_place_id};
 
 async fn test_content_pipeline_and_worker_process(h: &TestHarness) {
     let (admin_id, ip, admin_cookie) = h
@@ -96,10 +94,6 @@ async fn test_content_pipeline_and_worker_process(h: &TestHarness) {
     );
 }
 
-#[tokio::test]
-async fn suite_catalog_and_pipeline() {
-    run_suite(|h| async move {
-        test_content_pipeline_and_worker_process(&h).await;
-    })
-    .await;
+pub async fn run(h: &TestHarness) {
+    test_content_pipeline_and_worker_process(h).await;
 }

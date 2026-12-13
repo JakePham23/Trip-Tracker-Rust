@@ -1,9 +1,7 @@
-mod common;
-
 use axum::http::{Method, StatusCode};
 use serde_json::json;
 
-use common::{TestHarness, fetch_seeded_place_id, run_suite};
+use crate::common::{TestHarness, fetch_seeded_place_id};
 
 /// Minimal valid 1x1 transparent PNG bytes.
 const TINY_PNG: &[u8] = &[
@@ -355,10 +353,6 @@ async fn test_trips_itinerary_extras_and_pwa(h: &TestHarness) {
     assert!(og_bytes.starts_with(&[0x89, 0x50, 0x4E, 0x47]), "valid PNG magic bytes");
 }
 
-#[tokio::test]
-async fn suite_trips_and_routing() {
-    run_suite(|h| async move {
-        test_trips_itinerary_extras_and_pwa(&h).await;
-    })
-    .await;
+pub async fn run(h: &TestHarness) {
+    test_trips_itinerary_extras_and_pwa(h).await;
 }

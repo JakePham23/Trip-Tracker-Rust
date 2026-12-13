@@ -329,7 +329,7 @@ impl WebPushClient {
         }
     }
 
-    pub async fn deliver_subscriptions(
+    async fn deliver_subscriptions(
         &self,
         pool: &PgPool,
         subs: Vec<PushSubscriptionRow>,

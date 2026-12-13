@@ -1,16 +1,10 @@
-mod common;
-
 use axum::http::{Method, StatusCode};
 
-use common::{parse_json, run_suite, TestHarness};
+use crate::common::{parse_json, TestHarness};
 
-#[tokio::test]
-async fn suite_explore_and_admin() {
-    run_suite(|h| async move {
-        test_explore_endpoint_and_pagination(&h).await;
-        test_admin_health_and_overview(&h).await;
-    })
-    .await;
+pub async fn run(h: &TestHarness) {
+    test_explore_endpoint_and_pagination(h).await;
+    test_admin_health_and_overview(h).await;
 }
 
 async fn test_explore_endpoint_and_pagination(h: &TestHarness) {
