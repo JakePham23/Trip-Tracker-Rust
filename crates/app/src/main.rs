@@ -83,7 +83,8 @@ async fn run_serve_web() {
         .and_then(|p| p.parse().ok())
         .unwrap_or(8080);
 
-    let _ = state::get_state().await;
+    let app_state = state::get_state().await;
+    services::realtime::spawn_pg_listener(app_state);
     let app = api::router().merge(ui::web::ssr_router());
     let listener = tokio::net::TcpListener::bind(SocketAddr::from(([0, 0, 0, 0], port)))
         .await

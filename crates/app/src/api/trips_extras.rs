@@ -573,21 +573,25 @@ async fn record_trip_activity(
     if let Ok(Some(row)) = res {
         let seq: i32 = row.get("seq");
         let created_at: DateTime<Utc> = row.get("created_at");
-        let msg = json!({
-            "channel": format!("trip:{trip_id}"),
-            "type": "activity",
-            "data": {
-                "seq": seq,
-                "id": id,
-                "tripId": trip_id,
-                "actorId": actor_id,
-                "eventType": event_type,
-                "summary": summary,
-                "payload": payload,
-                "createdAt": created_at.to_rfc3339(),
-            }
-        });
-        let _ = state.realtime_tx.send(msg.to_string());
+        crate::services::realtime::publish(
+            state,
+            crate::services::realtime::RealtimeEnvelope::new(
+                format!("trip:{trip_id}"),
+                "activity",
+                json!({
+                    "seq": seq,
+                    "id": id,
+                    "tripId": trip_id,
+                    "actorId": actor_id,
+                    "eventType": event_type,
+                    "summary": summary,
+                    "payload": payload,
+                    "createdAt": created_at.to_rfc3339(),
+                }),
+            )
+            .with_id(seq as i64)
+            .with_trip_id(trip_id),
+        );
     }
 }
 
@@ -4960,20 +4964,25 @@ async fn handle_share_events(
         axum::body::Bytes::from_static(b": connected\n\n"),
     ));
     let updates = BroadcastStream::new(rx).filter_map(move |msg| {
-        let ch = expected_channel.clone();
         match msg {
             Ok(raw) => {
-                if let Ok(v) = serde_json::from_str::<Value>(&raw)
-                    && v.get("channel").and_then(|c| c.as_str()) == Some(&ch)
-                {
-                    let payload = format!("event: activity\ndata: {raw}\n\n");
-                    return Some(Ok::<_, std::convert::Infallible>(axum::body::Bytes::from(
-                        payload,
-                    )));
+                if let Ok(env) = serde_json::from_str::<crate::services::realtime::RealtimeEnvelope>(&raw) {
+                    if env.channel == "system:resync" {
+                        let payload = format!("event: resync\ndata: {}\n\n", env.data);
+                        return Some(Ok::<_, std::convert::Infallible>(axum::body::Bytes::from(payload)));
+                    }
+                    if env.channel == expected_channel {
+                        let id_line = env.id.map(|i| format!("id: {i}\n")).unwrap_or_default();
+                        let payload = format!("{id_line}event: {}\ndata: {}\n\n", env.event, env.data);
+                        return Some(Ok::<_, std::convert::Infallible>(axum::body::Bytes::from(payload)));
+                    }
                 }
                 None
             }
-            Err(_) => None,
+            Err(tokio_stream::wrappers::errors::BroadcastStreamRecvError::Lagged(skipped)) => {
+                let payload = format!("event: resync\ndata: {{\"skipped\":{skipped}}}\n\n");
+                Some(Ok::<_, std::convert::Infallible>(axum::body::Bytes::from(payload)))
+            }
         }
     });
 

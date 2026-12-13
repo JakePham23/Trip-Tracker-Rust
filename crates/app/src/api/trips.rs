@@ -29,7 +29,9 @@ const MISSING_SEED_PLACE_ID: &str = "sys-place-py-nui-chop-chai";
 
 static POPULAR_TRIPS_DATASET_JSON: &str = include_str!("../../assets/popular-trips-v1.json");
 static POPULAR_TRIPS_CACHE: OnceLock<Value> = OnceLock::new();
-static TRIP_PRESENCE: OnceLock<Mutex<HashMap<String, HashMap<String, Value>>>> = OnceLock::new();
+static TRIP_PRESENCE: OnceLock<Mutex<HashMap<String, HashMap<String, (Value, std::time::Instant)>>>> =
+    OnceLock::new();
+const PRESENCE_TTL: std::time::Duration = std::time::Duration::from_secs(90);
 
 fn popular_trips_dataset() -> &'static Value {
     POPULAR_TRIPS_CACHE.get_or_init(|| {
@@ -37,33 +39,50 @@ fn popular_trips_dataset() -> &'static Value {
     })
 }
 
-fn presence_store() -> &'static Mutex<HashMap<String, HashMap<String, Value>>> {
+fn presence_store() -> &'static Mutex<HashMap<String, HashMap<String, (Value, std::time::Instant)>>> {
     TRIP_PRESENCE.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+fn evict_stale_presence(guard: &mut HashMap<String, HashMap<String, (Value, std::time::Instant)>>) {
+    let now = std::time::Instant::now();
+    guard.retain(|_, trip_map| {
+        trip_map.retain(|_, (_, seen_at)| now.duration_since(*seen_at) <= PRESENCE_TTL);
+        !trip_map.is_empty()
+    });
 }
 
 fn heartbeat_presence(trip_id: &str, user: &AuthUser) -> Vec<Value> {
     let mut guard = presence_store().lock().unwrap_or_else(|e| e.into_inner());
+    evict_stale_presence(&mut guard);
+    let now = std::time::Instant::now();
     let trip_map = guard.entry(trip_id.to_string()).or_default();
     trip_map.insert(
         user.id.clone(),
-        json!({
-            "userId": user.id,
-            "displayName": user.display_name,
-            "username": user.email.split('@').next().unwrap_or(""),
-            "avatarUrl": user.avatar_url,
-            "lastSeenAt": Utc::now().to_rfc3339(),
-        }),
+        (
+            json!({
+                "userId": user.id,
+                "displayName": user.display_name,
+                "username": user.email.split('@').next().unwrap_or(""),
+                "avatarUrl": user.avatar_url,
+                "lastSeenAt": Utc::now().to_rfc3339(),
+            }),
+            now,
+        ),
     );
-    trip_map.values().cloned().collect()
+    trip_map.values().map(|(v, _)| v.clone()).collect()
 }
 
 fn remove_presence(trip_id: &str, user_id: &str) -> Vec<Value> {
     let mut guard = presence_store().lock().unwrap_or_else(|e| e.into_inner());
-    if let Some(trip_map) = guard.get_mut(trip_id) {
+    evict_stale_presence(&mut guard);
+    let members = if let Some(trip_map) = guard.get_mut(trip_id) {
         trip_map.remove(user_id);
-        return trip_map.values().cloned().collect();
-    }
-    Vec::new()
+        trip_map.values().map(|(v, _)| v.clone()).collect()
+    } else {
+        Vec::new()
+    };
+    guard.retain(|_, trip_map| !trip_map.is_empty());
+    members
 }
 
 fn normalize_route_key(route_key: &str) -> String {
@@ -2395,14 +2414,15 @@ async fn handle_update_trip(req: Request, trip_id: &str) -> Response {
     )
     .await
     {
-        let _ = state.realtime_tx.send(
-            json!({
-                "tripId": trip.id,
-                "event": "activity",
-                "id": seq,
-                "data": dto,
-            })
-            .to_string(),
+        crate::services::realtime::publish(
+            &state,
+            crate::services::realtime::RealtimeEnvelope::new(
+                format!("trip:{}", trip.id),
+                "activity",
+                dto,
+            )
+            .with_id(seq as i64)
+            .with_trip_id(&trip.id),
         );
     }
 
@@ -2482,13 +2502,14 @@ async fn handle_delete_trip(req: Request, trip_id: &str) -> Response {
         );
     }
 
-    let _ = state.realtime_tx.send(
-        json!({
-            "tripId": trip.id,
-            "event": "kicked",
-            "data": { "tripId": trip.id, "reason": "Chuyến đi đã bị xóa." },
-        })
-        .to_string(),
+    crate::services::realtime::publish(
+        &state,
+        crate::services::realtime::RealtimeEnvelope::new(
+            format!("trip:{}", trip.id),
+            "kicked",
+            json!({ "tripId": trip.id, "reason": "Chuyến đi đã bị xóa." }),
+        )
+        .with_trip_id(&trip.id),
     );
 
     with_rl_headers(
@@ -3449,26 +3470,10 @@ async fn handle_trip_events(req: Request, trip_id: &str) -> Response {
         initial_events.push(Ok(e));
     }
 
-    let tid_owned = trip.id.clone();
+    let target_channel = format!("trip:{}", trip.id);
     let rx = state.realtime_tx.subscribe();
     let live_stream = BroadcastStream::new(rx).filter_map(move |msg| {
-        let Ok(raw) = msg else {
-            return None;
-        };
-        let parsed: Value = serde_json::from_str(&raw).ok()?;
-        if parsed.get("tripId").and_then(|v| v.as_str()) != Some(tid_owned.as_str()) {
-            return None;
-        }
-        let event_name = parsed
-            .get("event")
-            .and_then(|v| v.as_str())
-            .unwrap_or("activity");
-        let data = parsed.get("data").cloned().unwrap_or(Value::Null);
-        let mut e = Event::default().event(event_name).data(data.to_string());
-        if let Some(id_num) = parsed.get("id").and_then(|v| v.as_i64()) {
-            e = e.id(id_num.to_string());
-        }
-        Some(Ok::<Event, Infallible>(e))
+        crate::services::realtime::sse_event_from_broadcast(msg, &target_channel)
     });
 
     let combined = futures_util::stream::iter(initial_events).chain(live_stream);
@@ -3627,26 +3632,62 @@ async fn handle_notify_trip_members(req: Request, trip_id: &str) -> Response {
         format!("{} {change_summary}.", user.display_name)
     };
 
+    let mut notified_user_ids: Vec<String> = Vec::new();
     for rid in &recipient_ids {
         let nid = Uuid::new_v4().to_string();
+        let singleton_key = format!("trip-notify:{}:{}:{}", trip.id, rid, nid);
         if sqlx::query(
             r#"
-            INSERT INTO notifications (id, user_id, trip_id, type, title, body, data, read_at, created_at)
-            VALUES ($1, $2, $3, 'trip.itinerary_updated', $4, $5, $6, NULL, now())
+            INSERT INTO notifications (
+                id, user_id, trip_id, stop_id, singleton_key, kind, title, body, url, read_at, created_at
+            ) VALUES ($1, $2, $3, NULL, $4, 'trip_itinerary_updated', $5, $6, $7, NULL, now())
             "#,
         )
         .bind(&nid)
         .bind(rid)
         .bind(&trip.id)
+        .bind(&singleton_key)
         .bind(&title)
         .bind(&body_text)
-        .bind(json!({ "tripId": trip.id, "actorId": user.id, "url": trip_url }))
+        .bind(&trip_url)
         .execute(state.pool())
         .await
         .is_ok()
         {
             notified_count += 1;
+            notified_user_ids.push(rid.clone());
+            crate::services::realtime::publish(
+                &state,
+                crate::services::realtime::RealtimeEnvelope::new(
+                    format!("user:{rid}"),
+                    "notification",
+                    json!({
+                        "id": nid,
+                        "userId": rid,
+                        "tripId": trip.id,
+                        "kind": "trip_itinerary_updated",
+                        "title": title,
+                        "body": body_text,
+                        "url": trip_url,
+                    }),
+                )
+                .with_trip_id(&trip.id),
+            );
         }
+    }
+
+    if !notified_user_ids.is_empty() {
+        let _ = crate::services::push::send_to_users(
+            state.pool(),
+            &notified_user_ids,
+            &crate::services::push::PushPayload {
+                title: title.clone(),
+                body: body_text.clone(),
+                url: trip_url.clone(),
+                tag: format!("trip-notify-{}", trip.id),
+            },
+        )
+        .await;
     }
 
     let mut emailed_count = 0_usize;
@@ -3787,13 +3828,14 @@ async fn handle_presence_heartbeat(req: Request, trip_id: &str) -> Response {
     }
 
     let members = heartbeat_presence(&trip.id, &user);
-    let _ = state.realtime_tx.send(
-        json!({
-            "tripId": trip.id,
-            "event": "presence",
-            "data": { "members": members },
-        })
-        .to_string(),
+    crate::services::realtime::publish(
+        &state,
+        crate::services::realtime::RealtimeEnvelope::new(
+            format!("trip:{}", trip.id),
+            "presence",
+            json!({ "members": members }),
+        )
+        .with_trip_id(&trip.id),
     );
 
     with_rl_headers(
@@ -3834,13 +3876,14 @@ async fn handle_presence_leave(req: Request, trip_id: &str) -> Response {
     }
 
     let members = remove_presence(&trip.id, &user.id);
-    let _ = state.realtime_tx.send(
-        json!({
-            "tripId": trip.id,
-            "event": "presence",
-            "data": { "members": members },
-        })
-        .to_string(),
+    crate::services::realtime::publish(
+        &state,
+        crate::services::realtime::RealtimeEnvelope::new(
+            format!("trip:{}", trip.id),
+            "presence",
+            json!({ "members": members }),
+        )
+        .with_trip_id(&trip.id),
     );
 
     with_rl_headers(

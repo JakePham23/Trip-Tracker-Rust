@@ -2359,6 +2359,7 @@ name = "run-original-web"
 version = "0.1.0"
 dependencies = [
  "account-rs",
+ "aes-gcm",
  "askama",
  "auth-rs",
  "axum",
@@ -2370,11 +2371,14 @@ dependencies = [
  "explore-rs",
  "futures-util",
  "hex",
+ "hkdf",
  "hmac",
  "image",
  "notifications-rs",
  "proposals-rs",
  "rand 0.8.8",
+ "reqwest 0.12.28",
+ "ring",
  "serde",
  "serde_json",
  "sha2",
