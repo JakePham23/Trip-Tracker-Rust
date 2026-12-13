@@ -44,6 +44,9 @@
   async function logoutNow() {
     try {
       await ttApi('/api/auth/logout', { method: 'POST' });
+      if (typeof window.ttPurgePrivateCaches === 'function') {
+        await window.ttPurgePrivateCaches();
+      }
       window.location.href = '/';
     } catch (err) { ttToast(err.message, true); }
   }

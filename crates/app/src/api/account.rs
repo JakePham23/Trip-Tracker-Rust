@@ -1753,6 +1753,10 @@ async fn handle_account_delete(req: Request) -> Response {
         }),
     );
 
+    res.headers_mut().insert(
+        axum::http::HeaderName::from_static("clear-site-data"),
+        axum::http::HeaderValue::from_static("\"cache\""),
+    );
     crate::api::auth::append_set_cookie(
         &mut res,
         &crate::api::auth::build_clear_session_set_cookie(&state),
@@ -1760,6 +1764,10 @@ async fn handle_account_delete(req: Request) -> Response {
     crate::api::auth::append_set_cookie(
         &mut res,
         "tt_session=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0",
+    );
+    res.headers_mut().insert(
+        axum::http::HeaderName::from_static("clear-site-data"),
+        axum::http::HeaderValue::from_static("\"cache\""),
     );
     with_rate_limit(res, remaining, reset)
 }

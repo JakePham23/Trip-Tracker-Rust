@@ -1801,7 +1801,15 @@ async fn handle_logout(state: &AppState, req: Request) -> Response {
     }
 
     let mut res = api_json(StatusCode::OK, json!({ "loggedOut": true }));
+    res.headers_mut().insert(
+        axum::http::HeaderName::from_static("clear-site-data"),
+        axum::http::HeaderValue::from_static("\"cache\""),
+    );
     append_set_cookie(&mut res, &build_clear_session_set_cookie(state));
+    res.headers_mut().insert(
+        axum::http::HeaderName::from_static("clear-site-data"),
+        axum::http::HeaderValue::from_static("\"cache\""),
+    );
     res
 }
 

@@ -9,7 +9,7 @@ use crate::state::{AppState, get_state};
 
 use super::catalog::{TagChip, load_explore_posts};
 use super::format::{place_thumb_url, post_kind_label, trip_purpose_label};
-use super::{auth_ctx, not_found_response, render_html};
+use super::{auth_ctx, not_found_response, render_html, render_private_html};
 
 #[derive(Clone, Debug)]
 pub struct PostCard {
@@ -228,7 +228,7 @@ pub(crate) async fn blog_new_handler(headers: HeaderMap) -> Response {
     let user = authenticate_request(&state, &headers).await;
     let (is_authenticated, user_display_name) = auth_ctx(&user);
 
-    render_html(
+    render_private_html(
         BlogEditorTemplate {
             active_nav: "explore",
             is_authenticated,
@@ -262,7 +262,7 @@ pub(crate) async fn blog_edit_handler(headers: HeaderMap, Path(slug): Path<Strin
         return not_found_response(is_authenticated, user_display_name);
     };
 
-    render_html(
+    render_private_html(
         BlogEditorTemplate {
             active_nav: "explore",
             is_authenticated,
@@ -352,7 +352,7 @@ pub(crate) async fn moderation_handler(headers: HeaderMap) -> Response {
             .await
             .unwrap_or(0);
 
-    render_html(
+    render_private_html(
         ModerationTemplate {
             active_nav: "me",
             is_authenticated,

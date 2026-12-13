@@ -430,10 +430,47 @@ window.TT = window.TT || {};
   TT.registerWidget = registerWidget;
   TT.mountWidgets = mountWidgets;
   TT.getPageCtx = parsePageCtx;
+  TT.purgePrivateCaches = ttPurgePrivateCaches;
 })(window.TT);
+
+async function ttPurgePrivateCaches() {
+  try {
+    if ('serviceWorker' in navigator && navigator.serviceWorker.controller) {
+      navigator.serviceWorker.controller.postMessage({ type: 'TT_LOGOUT_PURGE' });
+    }
+  } catch (_) {}
+  try {
+    if ('caches' in window) {
+      var keys = await caches.keys();
+      await Promise.all(
+        keys
+          .filter(function (k) {
+            return k.indexOf('tt-private-') === 0 || k.indexOf('trip-tracker-runtime-') === 0;
+          })
+          .map(function (k) { return caches.delete(k); })
+      );
+    }
+  } catch (_) {}
+  try {
+    if (typeof localStorage !== 'undefined') {
+      var toRemove = [];
+      for (var i = 0; i < localStorage.length; i++) {
+        var key = localStorage.key(i);
+        if (key && (key.indexOf('tt:session') === 0 || key.indexOf('tt:user') === 0)) {
+          toRemove.push(key);
+        }
+      }
+      toRemove.forEach(function (k) { localStorage.removeItem(k); });
+    }
+  } catch (_) {}
+}
+window.ttPurgePrivateCaches = ttPurgePrivateCaches;
 
 document.addEventListener("DOMContentLoaded", function () {
   if (window.TT && typeof window.TT.mountWidgets === "function") {
     window.TT.mountWidgets(document);
+  }
+  if ('serviceWorker' in navigator && window.isSecureContext) {
+    navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(function () {});
   }
 });
