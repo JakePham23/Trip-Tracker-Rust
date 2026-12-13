@@ -131,9 +131,13 @@ pub(crate) struct AuthLoginTemplate {
     pub active_nav: &'static str,
     pub is_authenticated: bool,
     pub user_display_name: String,
+    #[allow(dead_code)]
     pub google_oauth_enabled: bool,
+    #[allow(dead_code)]
     pub next_path: String,
+    #[allow(dead_code)]
     pub oauth_error_code: String,
+    #[allow(dead_code)]
     pub oauth_flash_message: String,
 }
 
@@ -233,9 +237,9 @@ pub(crate) struct DevMailTemplate {
 #[derive(Template)]
 #[template(path = "web/not_found.html")]
 pub(crate) struct NotFoundTemplate {
-    active_nav: &'static str,
-    is_authenticated: bool,
-    user_display_name: String,
+    pub active_nav: &'static str,
+    pub is_authenticated: bool,
+    pub user_display_name: String,
 }
 
 

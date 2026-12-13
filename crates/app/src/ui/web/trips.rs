@@ -94,12 +94,12 @@ pub struct DaySection {
 
 #[derive(Clone, Debug)]
 pub(crate) struct TripStats {
-    total_stops: usize,
-    done_stops: usize,
-    total_cost_formatted: String,
-    budget_formatted: String,
-    budget_pct: u32,
-    budget_over: bool,
+    pub total_stops: usize,
+    pub done_stops: usize,
+    pub total_cost_formatted: String,
+    pub budget_formatted: String,
+    pub budget_pct: u32,
+    pub budget_over: bool,
 }
 
 
