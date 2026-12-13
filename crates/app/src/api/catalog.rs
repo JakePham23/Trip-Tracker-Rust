@@ -3704,57 +3704,23 @@ async fn handle_place_pipeline_run(
     };
     let max_rounds = body["maxRounds"].as_i64().unwrap_or(2).clamp(1, 5) as i32;
 
-    let place = match sqlx::query("SELECT id, name, description FROM places WHERE id = $1 LIMIT 1")
-        .bind(id)
-        .fetch_optional(state.pool())
-        .await
+    let result = match crate::services::pipeline::execute_place_pipeline_run(
+        state.pool(),
+        id,
+        max_rounds,
+    )
+    .await
     {
-        Ok(Some(r)) => r,
-        Ok(None) => {
+        Ok(r) => r,
+        Err(crate::services::pipeline::PipelineError::PlaceNotFound) => {
             return api_error(
                 StatusCode::NOT_FOUND,
                 "NOT_FOUND",
                 "Không tìm thấy địa điểm.",
             );
         }
-        Err(e) => return db_err(e),
+        Err(crate::services::pipeline::PipelineError::Database(e)) => return db_err(e),
     };
-
-    let place_name: String = place.try_get("name").unwrap_or_default();
-    let place_desc: String = place.try_get("description").unwrap_or_default();
-    let run_id = Uuid::new_v4().to_string();
-    let steps = json!([
-        { "step": "research", "status": "completed" },
-        { "step": "draft", "status": "completed" },
-        { "step": "verify", "status": "completed" }
-    ]);
-
-    if let Err(e) = sqlx::query(
-        r#"INSERT INTO content_runs (id, place_id, status, current_step, steps_json, tokens_used, cost_usd, max_rounds, round_count, started_at, finished_at, created_at, updated_at)
-           VALUES ($1, $2, 'completed', 'verify', $3, 0, 0, $4, 1, now(), now(), now(), now())"#,
-    )
-    .bind(&run_id)
-    .bind(id)
-    .bind(&steps)
-    .bind(max_rounds)
-    .execute(state.pool())
-    .await
-    {
-        return db_err(e);
-    }
-
-    let draft_mdx = format!("# {place_name}\n\n{place_desc}\n");
-    let _ = sqlx::query(
-        r#"INSERT INTO place_content (place_id, status, version, body_mdx, summary, run_id, created_at, updated_at)
-           VALUES ($1, 'draft', 1, $2, $3, $4, now(), now())
-           ON CONFLICT (place_id) DO NOTHING"#,
-    )
-    .bind(id)
-    .bind(&draft_mdx)
-    .bind(&place_desc)
-    .bind(&run_id)
-    .execute(state.pool())
-    .await;
 
     attach_rl(
         api_json(
@@ -3762,81 +3728,23 @@ async fn handle_place_pipeline_run(
             json!({
                 "ok": true,
                 "run": {
-                    "id": run_id,
-                    "placeId": id,
-                    "status": "completed",
-                    "currentStep": "verify",
-                    "steps": steps,
-                    "tokensUsed": 0,
-                    "costUsd": 0,
-                    "maxRounds": max_rounds,
-                    "roundCount": 1,
+                    "id": result.run_id,
+                    "placeId": result.place_id,
+                    "status": result.status,
+                    "currentStep": result.current_step,
+                    "steps": result.steps,
+                    "provider": result.draft.provider,
+                    "fallbackReason": result.draft.fallback_reason,
+                    "tokensUsed": result.tokens_used,
+                    "costUsd": result.cost_usd,
+                    "maxRounds": result.max_rounds,
+                    "roundCount": result.round_count,
                 }
             }),
         ),
         20,
         rl,
     )
-}
-
-fn compute_line_diff(old_text: &str, new_text: &str) -> Vec<Value> {
-    let old_lines: Vec<&str> = if old_text.is_empty() {
-        Vec::new()
-    } else {
-        old_text.split('\n').collect()
-    };
-    let new_lines: Vec<&str> = if new_text.is_empty() {
-        Vec::new()
-    } else {
-        new_text.split('\n').collect()
-    };
-    let mut diff = Vec::new();
-    let mut i = 0usize;
-    let mut j = 0usize;
-    while i < old_lines.len() || j < new_lines.len() {
-        match (old_lines.get(i), new_lines.get(j)) {
-            (Some(&ol), Some(&nl)) if ol == nl => {
-                diff.push(json!({ "type": "same", "text": ol }));
-                i += 1;
-                j += 1;
-            }
-            (Some(&ol), None) => {
-                diff.push(json!({ "type": "delete", "text": ol }));
-                i += 1;
-            }
-            (None, Some(&nl)) => {
-                diff.push(json!({ "type": "add", "text": nl }));
-                j += 1;
-            }
-            (Some(&ol), Some(&nl)) => {
-                let next_in_new = new_lines[j..].iter().position(|&x| x == ol);
-                let next_in_old = old_lines[i..].iter().position(|&x| x == nl);
-                match (next_in_new, next_in_old) {
-                    (Some(dn), Some(do_idx)) if dn <= do_idx => {
-                        diff.push(json!({ "type": "add", "text": nl }));
-                        j += 1;
-                    }
-                    (Some(dn), None) => {
-                        let _ = dn;
-                        diff.push(json!({ "type": "add", "text": nl }));
-                        j += 1;
-                    }
-                    (_, Some(_)) => {
-                        diff.push(json!({ "type": "delete", "text": ol }));
-                        i += 1;
-                    }
-                    (None, None) => {
-                        diff.push(json!({ "type": "delete", "text": ol }));
-                        diff.push(json!({ "type": "add", "text": nl }));
-                        i += 1;
-                        j += 1;
-                    }
-                }
-            }
-            (None, None) => break,
-        }
-    }
-    diff
 }
 
 async fn handle_place_pipeline_diff(
@@ -3856,8 +3764,19 @@ async fn handle_place_pipeline_diff(
         return r;
     }
     let id = params.get("id").map(String::as_str).unwrap_or("");
-    let row = match sqlx::query(
-        "SELECT place_id, status, version, body_mdx, summary, hero_image_url, run_id, published_at, updated_at FROM place_content WHERE place_id = $1 LIMIT 1",
+    let query = query_params(&req);
+    let requested_run_id = query
+        .get("runId")
+        .map(String::as_str)
+        .map(str::trim)
+        .filter(|s| !s.is_empty());
+
+    let content_row = match sqlx::query(
+        r#"SELECT place_id, status, version, body_mdx, summary, hero_image_url, run_id,
+                  published_body_mdx, published_summary, published_version, published_at, updated_at
+           FROM place_content
+           WHERE place_id = $1
+           LIMIT 1"#,
     )
     .bind(id)
     .fetch_optional(state.pool())
@@ -3866,40 +3785,155 @@ async fn handle_place_pipeline_diff(
         Ok(r) => r,
         Err(e) => return db_err(e),
     };
-    let Some(row) = row else {
+
+    let run_row = if let Some(run_id) = requested_run_id {
+        sqlx::query(
+            r#"SELECT id, steps_json, updated_at
+               FROM content_runs
+               WHERE id = $1 AND place_id = $2
+               LIMIT 1"#,
+        )
+        .bind(run_id)
+        .bind(id)
+        .fetch_optional(state.pool())
+        .await
+    } else {
+        sqlx::query(
+            r#"SELECT id, steps_json, updated_at
+               FROM content_runs
+               WHERE place_id = $1 AND status = 'completed' AND (steps_json ? 'draft')
+               ORDER BY created_at DESC
+               LIMIT 1"#,
+        )
+        .bind(id)
+        .fetch_optional(state.pool())
+        .await
+    };
+
+    let run_row = match run_row {
+        Ok(r) => r,
+        Err(e) => return db_err(e),
+    };
+
+    let staged = run_row.as_ref().and_then(|r| {
+        let run_id: String = r.try_get("id").unwrap_or_default();
+        let steps_json: Value = r.try_get("steps_json").unwrap_or(Value::Null);
+        let run_updated_at: DateTime<Utc> = r.try_get("updated_at").unwrap_or_else(|_| Utc::now());
+        let (_steps, draft) = crate::services::pipeline::extract_steps_and_draft(&steps_json);
+        draft.map(|d| (run_id, run_updated_at, d))
+    });
+
+    if content_row.is_none() && staged.is_none() {
         return api_error(
             StatusCode::NOT_FOUND,
             "NOT_FOUND",
             "Không tìm thấy nội dung địa điểm.",
         );
+    }
+
+    let (
+        content_status,
+        content_version,
+        content_body_mdx,
+        content_summary,
+        hero,
+        content_run_id,
+        published_body_mdx,
+        published_summary,
+        published_version,
+        published_at,
+        content_updated_at,
+    ) = if let Some(ref row) = content_row {
+        (
+            row.try_get::<String, _>("status").unwrap_or_default(),
+            row.try_get::<i32, _>("version").unwrap_or(1),
+            row.try_get::<String, _>("body_mdx").unwrap_or_default(),
+            row.try_get::<Option<String>, _>("summary").unwrap_or(None),
+            row.try_get::<Option<String>, _>("hero_image_url").unwrap_or(None),
+            row.try_get::<Option<String>, _>("run_id").unwrap_or(None),
+            row.try_get::<Option<String>, _>("published_body_mdx")
+                .unwrap_or(None),
+            row.try_get::<Option<String>, _>("published_summary")
+                .unwrap_or(None),
+            row.try_get::<Option<i32>, _>("published_version")
+                .unwrap_or(None),
+            row.try_get::<Option<DateTime<Utc>>, _>("published_at")
+                .unwrap_or(None),
+            row.try_get::<DateTime<Utc>, _>("updated_at")
+                .unwrap_or_else(|_| Utc::now()),
+        )
+    } else {
+        (
+            "draft".to_string(),
+            0,
+            String::new(),
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            Utc::now(),
+        )
     };
 
-    let status: String = row.try_get("status").unwrap_or_default();
-    let version: i32 = row.try_get("version").unwrap_or(1);
-    let body_mdx: String = row.try_get("body_mdx").unwrap_or_default();
-    let summary: Option<String> = row.try_get("summary").unwrap_or(None);
-    let hero: Option<String> = row.try_get("hero_image_url").unwrap_or(None);
-    let run_id: Option<String> = row.try_get("run_id").unwrap_or(None);
-    let published_at: Option<DateTime<Utc>> = row.try_get("published_at").unwrap_or(None);
-    let updated_at: DateTime<Utc> = row.try_get("updated_at").unwrap_or_else(|_| Utc::now());
-
-    let old_text = if status == "published" {
-        body_mdx.as_str()
+    let baseline_text = if let Some(ref pub_body) = published_body_mdx {
+        pub_body.as_str()
+    } else if content_status == "published" {
+        content_body_mdx.as_str()
     } else {
         ""
     };
-    let diff_lines = compute_line_diff(old_text, &body_mdx);
-    let current_published = if status == "published" {
+
+    let has_published = published_body_mdx.is_some() || content_status == "published";
+    let current_published = if has_published {
         json!({
-            "version": version,
+            "version": published_version.unwrap_or(content_version),
             "publishedAt": opt_iso(published_at),
-            "bodyMdx": body_mdx,
-            "summary": summary,
+            "bodyMdx": baseline_text,
+            "summary": published_summary.or_else(|| content_summary.clone()),
             "heroImageUrl": hero,
         })
     } else {
         Value::Null
     };
+
+    let (candidate_text, draft_json) = if let Some((staged_run_id, staged_updated_at, staged_draft)) = staged {
+        let draft_body = staged_draft.body_mdx.clone();
+        let draft_obj = json!({
+            "version": content_version,
+            "status": "staged",
+            "bodyMdx": staged_draft.body_mdx,
+            "summary": staged_draft.summary,
+            "heroImageUrl": hero,
+            "runId": staged_run_id,
+            "provider": staged_draft.provider,
+            "searchGapTerms": staged_draft.search_gap_terms,
+            "updatedAt": iso(staged_updated_at),
+        });
+        (draft_body, draft_obj)
+    } else {
+        let candidate = if content_status != "published" {
+            content_body_mdx.clone()
+        } else {
+            String::new()
+        };
+        let draft_obj = json!({
+            "version": content_version,
+            "status": content_status,
+            "bodyMdx": candidate,
+            "summary": content_summary,
+            "heroImageUrl": hero,
+            "runId": content_run_id,
+            "provider": Value::Null,
+            "searchGapTerms": [],
+            "updatedAt": iso(content_updated_at),
+        });
+        (candidate, draft_obj)
+    };
+
+    let diff_lines = crate::services::pipeline::compute_line_diff(baseline_text, &candidate_text);
 
     attach_rl(
         api_json(
@@ -3908,15 +3942,7 @@ async fn handle_place_pipeline_diff(
                 "ok": true,
                 "placeId": id,
                 "currentPublished": current_published,
-                "draft": {
-                    "version": version,
-                    "status": status,
-                    "bodyMdx": body_mdx,
-                    "summary": summary,
-                    "heroImageUrl": hero,
-                    "runId": run_id,
-                    "updatedAt": iso(updated_at),
-                },
+                "draft": draft_json,
                 "diffLines": diff_lines,
             }),
         ),
@@ -3949,26 +3975,179 @@ async fn handle_place_pipeline_approve(
         return r;
     }
     let id = params.get("id").map(String::as_str).unwrap_or("");
-    let body = match read_json_body(req).await {
+    let body = match read_optional_json_body(req).await {
         Ok(v) => v,
         Err(r) => return r,
     };
-    let version = body["version"].as_i64().map(|v| v as i32);
+    let requested_run_id = body["runId"]
+        .as_str()
+        .map(str::trim)
+        .filter(|s| !s.is_empty());
+    let expected_version = body["version"].as_i64().map(|v| v as i32);
     let comment = body["comment"].as_str();
 
-    let content = match perform_content_transition(
-        state.pool(),
-        &user,
-        id,
-        "publish",
-        version,
-        comment,
+    let mut tx = match state.pool().begin().await {
+        Ok(t) => t,
+        Err(e) => return db_err(e),
+    };
+
+    let existing = match sqlx::query(
+        r#"SELECT place_id, status, version, author_id
+           FROM place_content
+           WHERE place_id = $1
+           FOR UPDATE"#,
     )
+    .bind(id)
+    .fetch_optional(&mut *tx)
     .await
     {
-        Ok(c) => c,
-        Err(r) => return r,
+        Ok(r) => r,
+        Err(e) => return db_err(e),
     };
+
+    if let Some(ref row) = existing {
+        let current_version: i32 = row.try_get("version").unwrap_or(1);
+        let author_id: Option<String> = row.try_get("author_id").unwrap_or(None);
+
+        if author_id.as_deref() == Some(user.id.as_str()) {
+            return api_error(
+                StatusCode::FORBIDDEN,
+                "FORBIDDEN",
+                "Tác giả không thể tự duyệt nội dung của chính mình.",
+            );
+        }
+        if let Some(ev) = expected_version
+            && ev != current_version
+        {
+            return api_error(
+                StatusCode::CONFLICT,
+                "CONFLICT",
+                "Xung đột phiên bản nội dung. Vui lòng tải lại.",
+            );
+        }
+    }
+
+    let run_row = if let Some(run_id) = requested_run_id {
+        sqlx::query(
+            r#"SELECT id, steps_json
+               FROM content_runs
+               WHERE id = $1 AND place_id = $2 AND status = 'completed'
+               LIMIT 1"#,
+        )
+        .bind(run_id)
+        .bind(id)
+        .fetch_optional(&mut *tx)
+        .await
+    } else {
+        sqlx::query(
+            r#"SELECT id, steps_json
+               FROM content_runs
+               WHERE place_id = $1 AND status = 'completed' AND (steps_json ? 'draft')
+               ORDER BY created_at DESC
+               LIMIT 1"#,
+        )
+        .bind(id)
+        .fetch_optional(&mut *tx)
+        .await
+    };
+
+    let run_row = match run_row {
+        Ok(r) => r,
+        Err(e) => return db_err(e),
+    };
+
+    let staged = run_row.and_then(|r| {
+        let run_id: String = r.try_get("id").unwrap_or_default();
+        let steps_json: Value = r.try_get("steps_json").unwrap_or(Value::Null);
+        let (_steps, draft) = crate::services::pipeline::extract_steps_and_draft(&steps_json);
+        draft.map(|d| (run_id, d))
+    });
+
+    let updated_row = if let Some((staged_run_id, staged_draft)) = staged {
+        match sqlx::query(
+            r#"INSERT INTO place_content (
+                   place_id, status, version, body_mdx, summary,
+                   published_body_mdx, published_summary, published_version,
+                   run_id, reviewed_by, reviewed_at, review_note, published_at,
+                   created_at, updated_at
+               )
+               VALUES ($1, 'published', 1, $2, $3, $2, $3, 1, $4, $5, now(), $6, now(), now(), now())
+               ON CONFLICT (place_id) DO UPDATE SET
+                   status = 'published',
+                   version = place_content.version + 1,
+                   body_mdx = EXCLUDED.body_mdx,
+                   summary = EXCLUDED.summary,
+                   published_body_mdx = EXCLUDED.body_mdx,
+                   published_summary = EXCLUDED.summary,
+                   published_version = place_content.version + 1,
+                   run_id = EXCLUDED.run_id,
+                   reviewed_by = EXCLUDED.reviewed_by,
+                   reviewed_at = now(),
+                   review_note = COALESCE(EXCLUDED.review_note, place_content.review_note),
+                   published_at = now(),
+                   updated_at = now()
+               RETURNING place_id, status, version, body_mdx, summary, hero_image_url, run_id, author_id, reviewed_by, review_note, published_at, created_at, updated_at"#,
+        )
+        .bind(id)
+        .bind(&staged_draft.body_mdx)
+        .bind(&staged_draft.summary)
+        .bind(&staged_run_id)
+        .bind(&user.id)
+        .bind(comment)
+        .fetch_one(&mut *tx)
+        .await
+        {
+            Ok(r) => r,
+            Err(e) => return db_err(e),
+        }
+    } else if let Some(ref row) = existing {
+        let current_status: String = row.try_get("status").unwrap_or_default();
+        let current_version: i32 = row.try_get("version").unwrap_or(1);
+        if current_status != "approved" && current_status != "pending_review" {
+            return api_error(
+                StatusCode::BAD_REQUEST,
+                "VALIDATION_ERROR",
+                "Không có bản nháp pipeline hoặc nội dung đang chờ duyệt để xuất bản.",
+            );
+        }
+        match sqlx::query(
+            r#"UPDATE place_content
+               SET status = 'published',
+                   version = version + 1,
+                   published_body_mdx = body_mdx,
+                   published_summary = summary,
+                   published_version = version + 1,
+                   reviewed_by = $1,
+                   reviewed_at = now(),
+                   review_note = COALESCE($2, review_note),
+                   published_at = now(),
+                   updated_at = now()
+               WHERE place_id = $3 AND version = $4
+               RETURNING place_id, status, version, body_mdx, summary, hero_image_url, run_id, author_id, reviewed_by, review_note, published_at, created_at, updated_at"#,
+        )
+        .bind(&user.id)
+        .bind(comment)
+        .bind(id)
+        .bind(current_version)
+        .fetch_one(&mut *tx)
+        .await
+        {
+            Ok(r) => r,
+            Err(e) => return db_err(e),
+        }
+    } else {
+        return api_error(
+            StatusCode::NOT_FOUND,
+            "NOT_FOUND",
+            "Không tìm thấy nội dung hoặc bản nháp pipeline cho địa điểm này.",
+        );
+    };
+
+    if let Err(e) = tx.commit().await {
+        return db_err(e);
+    }
+
+    let content = place_content_row_to_json(&updated_row);
     let new_version = content["version"].as_i64().unwrap_or(1);
     attach_rl(
         api_json(
