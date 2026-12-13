@@ -1,11 +1,4 @@
-mod admin;
-mod api;
-mod http;
-mod mail;
-mod services;
-mod state;
-mod ui;
-mod worker;
+use run_original_web::{admin_router, services, state, web_router, worker};
 
 use std::net::SocketAddr;
 
@@ -85,7 +78,7 @@ async fn run_serve_web() {
 
     let app_state = state::get_state().await;
     services::realtime::spawn_pg_listener(app_state);
-    let app = api::router().merge(ui::web::ssr_router());
+    let app = web_router();
     let listener = tokio::net::TcpListener::bind(SocketAddr::from(([0, 0, 0, 0], port)))
         .await
         .expect("binding the port");
@@ -117,7 +110,7 @@ async fn shutdown_signal() {
 
 async fn run_serve_admin() {
     let _ = state::get_state().await;
-    let app = admin::router();
+    let app = admin_router();
     let port = std::env::var("ADMIN_PORT")
         .or_else(|_| std::env::var("PORT"))
         .ok()

@@ -6,6 +6,10 @@ rust-version = "1.93"
 publish = false
 description = "Unified pure Rust binary for Trip-Tracker (serve-web, serve-admin, worker, migrate)"
 
+[lib]
+name = "run_original_web"
+path = "src/lib.rs"
+
 [[bin]]
 name = "run-original-web"
 path = "src/main.rs"
@@ -50,4 +54,7 @@ proposals-rs = { path = "../proposals-rs" }
 expenses-rs = { path = "../expenses-rs" }
 explore-rs = { path = "../explore-rs" }
 notifications-rs = { path = "../notifications-rs" }
+
+[dev-dependencies]
+tower = { version = "0.5", features = ["util"] }
 
