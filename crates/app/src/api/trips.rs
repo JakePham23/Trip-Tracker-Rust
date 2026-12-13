@@ -1797,7 +1797,7 @@ async fn handle_get_public_trip_og(req: Request, trip_id: &str) -> Response {
         SELECT t.id, t.name, t.departure, t.budget, t.visibility, t.purpose,
                t.hide_costs_in_share, t.updated_at,
                u.display_name AS owner_display_name, u.username AS owner_username,
-               (SELECT COUNT(*)::bigint FROM trip_days td WHERE td.trip_id = t.id) AS day_count
+               (SELECT COUNT(*)::bigint FROM days td WHERE td.trip_id = t.id) AS day_count
         FROM trips t
         LEFT JOIN users u ON u.id = t.owner_id
         WHERE t.id = $1 AND t.deleted_at IS NULL

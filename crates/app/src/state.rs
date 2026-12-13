@@ -95,7 +95,8 @@ impl AppConfig {
 }
 
 pub struct AppState {
-    pub db: DbHandle,
+    pub db: Mutex<Option<DbHandle>>,
+    pub pool: sqlx::PgPool,
     pub config: AppConfig,
     pub rate_limits: Mutex<HashMap<String, (u32, Instant)>>,
     pub realtime_tx: broadcast::Sender<String>,
@@ -104,7 +105,29 @@ pub struct AppState {
 
 impl AppState {
     pub fn pool(&self) -> &sqlx::PgPool {
-        &self.db.pool
+        &self.pool
+    }
+
+    pub fn for_test(db: DbHandle, config: AppConfig) -> Arc<Self> {
+        let pool = db.pool.clone();
+        let (realtime_tx, _) = broadcast::channel(256);
+        Arc::new(Self {
+            db: Mutex::new(Some(db)),
+            pool,
+            config,
+            rate_limits: Mutex::new(HashMap::new()),
+            realtime_tx,
+            start_time: Instant::now(),
+        })
+    }
+
+    pub async fn shutdown_for_test(state: Arc<Self>) {
+        let maybe_db = state.db.lock().await.take();
+        if let Some(db) = maybe_db {
+            let _ = db.shutdown().await;
+        } else {
+            state.pool.close().await;
+        }
     }
 
     pub async fn check_rate_limit(
@@ -130,6 +153,17 @@ impl AppState {
 
 static GLOBAL_STATE: OnceCell<Arc<AppState>> = OnceCell::const_new();
 
+tokio::task_local! {
+    static TASK_STATE: Arc<AppState>;
+}
+
+pub async fn scope_state<F>(state: Arc<AppState>, fut: F) -> F::Output
+where
+    F: std::future::Future,
+{
+    TASK_STATE.scope(state, fut).await
+}
+
 async fn init_app_state() -> Arc<AppState> {
     let db = DbHandle::init_from_env()
         .await
@@ -145,9 +179,11 @@ async fn init_app_state() -> Arc<AppState> {
             .await
             .expect("failed to seed system data");
     }
+    let pool = db.pool.clone();
     let (realtime_tx, _) = broadcast::channel(256);
     Arc::new(AppState {
-        db,
+        db: Mutex::new(Some(db)),
+        pool,
         config: AppConfig::from_env(),
         rate_limits: Mutex::new(HashMap::new()),
         realtime_tx,
@@ -156,6 +192,9 @@ async fn init_app_state() -> Arc<AppState> {
 }
 
 pub async fn get_state() -> Arc<AppState> {
+    if let Ok(s) = TASK_STATE.try_with(|s| s.clone()) {
+        return s;
+    }
     if let Some(s) = GLOBAL_STATE.get() {
         return s.clone();
     }
