@@ -68,6 +68,9 @@ pub async fn handle(route_key: &str, params: HashMap<String, String>, req: Reque
         (Method::POST, "/api/trips/{id}/days/{dayId}/shift") => {
             handle_shift_day_stops(state, params, req).await
         }
+        (Method::POST, "/api/trips/{id}/days/{dayId}/optimize") => {
+            handle_optimize_day_stops(state, params, req).await
+        }
         (Method::POST, "/api/trips/{id}/stops") => handle_create_stop(state, params, req).await,
         (Method::PATCH, "/api/trips/{id}/stops/{stopId}") => {
             handle_update_stop(state, params, req).await
@@ -1391,6 +1394,483 @@ async fn handle_shift_day_stops(
 
     with_rate_limit(
         api_json(StatusCode::OK, json!({ "updated": updated })),
+        600,
+        rem,
+        reset,
+    )
+}
+
+async fn read_optional_json_body(req: Request) -> Result<Value, Response> {
+    let bytes = to_bytes(req.into_body(), MAX_BODY_BYTES + 1)
+        .await
+        .map_err(|_| {
+            api_error(
+                StatusCode::BAD_REQUEST,
+                "VALIDATION_ERROR",
+                "Nội dung JSON gửi lên không hợp lệ.",
+            )
+        })?;
+    if bytes.len() > MAX_BODY_BYTES {
+        return Err(api_error(
+            StatusCode::PAYLOAD_TOO_LARGE,
+            "PAYLOAD_TOO_LARGE",
+            "Dữ liệu gửi lên vượt quá dung lượng cho phép.",
+        ));
+    }
+    if bytes.iter().all(|b| b.is_ascii_whitespace()) {
+        return Ok(json!({}));
+    }
+    serde_json::from_slice::<Value>(&bytes).map_err(|_| {
+        api_error(
+            StatusCode::BAD_REQUEST,
+            "VALIDATION_ERROR",
+            "Nội dung JSON gửi lên không hợp lệ.",
+        )
+    })
+}
+
+async fn handle_optimize_day_stops(
+    state: std::sync::Arc<AppState>,
+    params: HashMap<String, String>,
+    req: Request,
+) -> Response {
+    use crate::services::routing::{
+        MapsExportStop, OptimizableStop, build_chunked_google_maps_urls, build_travel_matrix,
+        optimize_day_stops,
+    };
+
+    let headers = req.headers().clone();
+    let method = req.method().clone();
+    let (user, rem, reset) =
+        match guard_authenticated(&state, "trip.days.optimize", &headers, &method, false).await {
+            Ok(v) => v,
+            Err(res) => return res,
+        };
+    if let Err(res) = assert_verified_user(&user) {
+        return with_rate_limit(res, 600, rem, reset);
+    }
+
+    let (Some(trip_id), Some(day_id)) = (
+        get_param(&params, "id", "id"),
+        get_param(&params, "dayId", "day_id"),
+    ) else {
+        return with_rate_limit(
+            validation_err("Thiếu tham số ngày hoặc chuyến đi."),
+            600,
+            rem,
+            reset,
+        );
+    };
+
+    let body = match read_optional_json_body(req).await {
+        Ok(v) => v,
+        Err(res) => return with_rate_limit(res, 600, rem, reset),
+    };
+
+    let profile = match body.get("profile").and_then(|v| v.as_str()) {
+        None | Some("driving") => "driving",
+        Some("walking") => "walking",
+        _ => {
+            return with_rate_limit(
+                validation_err("Phương thức tối ưu lộ trình không hợp lệ."),
+                600,
+                rem,
+                reset,
+            );
+        }
+    };
+    let lock_first_stop = body
+        .get("lockFirstStop")
+        .and_then(|v| v.as_bool())
+        .unwrap_or(true);
+    let lock_last_stop = body
+        .get("lockLastStop")
+        .and_then(|v| v.as_bool())
+        .unwrap_or(false);
+    let cascade_times = body
+        .get("cascadeTimes")
+        .and_then(|v| v.as_bool())
+        .unwrap_or(true);
+    let locked_stop_ids: HashSet<String> = body
+        .get("lockedStopIds")
+        .and_then(|v| v.as_array())
+        .map(|arr| {
+            arr.iter()
+                .filter_map(|v| v.as_str().map(|s| s.trim().to_string()))
+                .filter(|s| !s.is_empty())
+                .collect()
+        })
+        .unwrap_or_default();
+    let expected_versions: HashMap<String, i32> = body
+        .get("expectedVersions")
+        .and_then(|v| v.as_object())
+        .map(|obj| {
+            obj.iter()
+                .filter_map(|(k, v)| v.as_i64().map(|ver| (k.clone(), ver as i32)))
+                .collect()
+        })
+        .unwrap_or_default();
+
+    let (trip, membership_role) =
+        match load_trip_with_membership(state.pool(), &trip_id, &user).await {
+            Ok(v) => v,
+            Err(res) => return with_rate_limit(res, 600, rem, reset),
+        };
+    if !can_edit_trip(&user, &trip, membership_role.as_deref()) {
+        return with_rate_limit(
+            api_error(
+                StatusCode::FORBIDDEN,
+                "FORBIDDEN",
+                "Bạn không có quyền thực hiện thao tác này.",
+            ),
+            600,
+            rem,
+            reset,
+        );
+    }
+
+    let day_exists = sqlx::query("SELECT id FROM days WHERE id = $1 AND trip_id = $2 LIMIT 1")
+        .bind(&day_id)
+        .bind(&trip.id)
+        .fetch_optional(state.pool())
+        .await
+        .ok()
+        .flatten()
+        .is_some();
+    if !day_exists {
+        return with_rate_limit(
+            api_error(
+                StatusCode::NOT_FOUND,
+                "NOT_FOUND",
+                "Không tìm thấy ngày trong chuyến đi.",
+            ),
+            600,
+            rem,
+            reset,
+        );
+    }
+
+    let stop_rows = sqlx::query(
+        "SELECT * FROM stops WHERE day_id = $1 AND trip_id = $2 ORDER BY position ASC, start_time ASC",
+    )
+    .bind(&day_id)
+    .bind(&trip.id)
+    .fetch_all(state.pool())
+    .await
+    .unwrap_or_default();
+
+    let place_ids: Vec<String> = stop_rows
+        .iter()
+        .filter_map(|r| r.try_get::<Option<String>, _>("place_id").ok().flatten())
+        .collect::<HashSet<_>>()
+        .into_iter()
+        .collect();
+
+    let mut place_map: HashMap<String, Value> = HashMap::new();
+    if !place_ids.is_empty() {
+        let p_rows = sqlx::query("SELECT * FROM places WHERE id = ANY($1)")
+            .bind(&place_ids)
+            .fetch_all(state.pool())
+            .await
+            .unwrap_or_default();
+        for p in p_rows {
+            if let Ok(pid) = p.try_get::<String, _>("id") {
+                place_map.insert(pid, place_row_to_dto(&p));
+            }
+        }
+    }
+
+    let build_maps_legs = |ordered_rows: &[&sqlx::postgres::PgRow]| {
+        let export_stops: Vec<MapsExportStop> = ordered_rows
+            .iter()
+            .map(|r| {
+                let pid: Option<String> = r.try_get("place_id").ok().flatten();
+                let p_dto = pid.as_deref().and_then(|id| place_map.get(id));
+                let custom_name: Option<String> = r.try_get("custom_name").ok().flatten();
+                let name = custom_name
+                    .as_deref()
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .map(str::to_string)
+                    .or_else(|| {
+                        p_dto
+                            .and_then(|p| p.get("name").and_then(|v| v.as_str()))
+                            .map(str::to_string)
+                    })
+                    .unwrap_or_else(|| "Điểm dừng".to_string());
+                let category = r
+                    .try_get::<Option<String>, _>("category")
+                    .ok()
+                    .flatten()
+                    .or_else(|| {
+                        p_dto
+                            .and_then(|p| p.get("category").and_then(|v| v.as_str()))
+                            .map(str::to_string)
+                    })
+                    .unwrap_or_else(|| "hoat-dong".to_string());
+                let lat = r
+                    .try_get::<Option<f64>, _>("lat")
+                    .ok()
+                    .flatten()
+                    .or_else(|| p_dto.and_then(|p| p.get("lat").and_then(|v| v.as_f64())));
+                let lng = r
+                    .try_get::<Option<f64>, _>("lng")
+                    .ok()
+                    .flatten()
+                    .or_else(|| p_dto.and_then(|p| p.get("lng").and_then(|v| v.as_f64())));
+                let map_query = p_dto
+                    .and_then(|p| p.get("mapQuery").and_then(|v| v.as_str()))
+                    .map(str::to_string);
+                MapsExportStop {
+                    name,
+                    category,
+                    lat,
+                    lng,
+                    map_query,
+                }
+            })
+            .collect();
+        build_chunked_google_maps_urls(&export_stops, profile, false)
+    };
+
+    let n = stop_rows.len();
+    let mut opt_stops = Vec::with_capacity(n);
+    let mut coords = Vec::new();
+    let mut geo_index_by_stop = Vec::with_capacity(n);
+
+    for (idx, r) in stop_rows.iter().enumerate() {
+        let sid: String = r.try_get("id").unwrap_or_default();
+        let pid: Option<String> = r.try_get("place_id").ok().flatten();
+        let p_dto = pid.as_deref().and_then(|id| place_map.get(id));
+        let lat = r
+            .try_get::<Option<f64>, _>("lat")
+            .ok()
+            .flatten()
+            .or_else(|| p_dto.and_then(|p| p.get("lat").and_then(|v| v.as_f64())));
+        let lng = r
+            .try_get::<Option<f64>, _>("lng")
+            .ok()
+            .flatten()
+            .or_else(|| p_dto.and_then(|p| p.get("lng").and_then(|v| v.as_f64())));
+        let start_time: String = r
+            .try_get("start_time")
+            .unwrap_or_else(|_| "09:00".to_string());
+        let duration_min: i32 = r.try_get("duration_min").unwrap_or(60);
+        let locked = (lock_first_stop && idx == 0)
+            || (lock_last_stop && idx + 1 == n)
+            || locked_stop_ids.contains(&sid);
+
+        if let (Some(la), Some(ln)) = (lat, lng)
+            && la.is_finite()
+            && ln.is_finite()
+        {
+            let g_idx = coords.len();
+            coords.push((la, ln));
+            geo_index_by_stop.push(Some(g_idx));
+        } else {
+            geo_index_by_stop.push(None);
+        }
+
+        opt_stops.push(OptimizableStop {
+            id: sid,
+            lat,
+            lng,
+            start_time,
+            duration_min,
+            locked,
+        });
+    }
+
+    let movable_geocoded_count = opt_stops
+        .iter()
+        .enumerate()
+        .filter(|(i, s)| !s.locked && geo_index_by_stop[*i].is_some())
+        .count();
+
+    if movable_geocoded_count < 2 {
+        let ordered_refs: Vec<&sqlx::postgres::PgRow> = stop_rows.iter().collect();
+        let stop_dtos: Vec<Value> = stop_rows
+            .iter()
+            .map(|r| stop_row_to_dto(r, &place_map))
+            .collect();
+        let ordered_ids: Vec<String> = opt_stops.iter().map(|s| s.id.clone()).collect();
+        let maps_legs = build_maps_legs(&ordered_refs);
+        return with_rate_limit(
+            api_json(
+                StatusCode::OK,
+                json!({
+                    "changed": false,
+                    "orderedStopIds": ordered_ids,
+                    "stops": stop_dtos,
+                    "totalDistanceM": 0,
+                    "totalDurationS": 0,
+                    "matrixSource": "none",
+                    "timeCascadeOverflow": false,
+                    "overflowStopIds": [],
+                    "mapsExportLegs": maps_legs,
+                }),
+            ),
+            600,
+            rem,
+            reset,
+        );
+    }
+
+    let matrix = build_travel_matrix(state.pool(), &coords, profile).await;
+    let opt = optimize_day_stops(
+        &opt_stops,
+        &matrix.durations_s,
+        &matrix.distances_m,
+        &geo_index_by_stop,
+        cascade_times,
+    );
+
+    let mut tx = match state.pool().begin().await {
+        Ok(tx) => tx,
+        Err(_) => {
+            return with_rate_limit(
+                api_error(
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    "INTERNAL_ERROR",
+                    "Lỗi giao dịch.",
+                ),
+                600,
+                rem,
+                reset,
+            );
+        }
+    };
+
+    let locked_rows = sqlx::query(
+        "SELECT id, version FROM stops WHERE day_id = $1 AND trip_id = $2 FOR UPDATE",
+    )
+    .bind(&day_id)
+    .bind(&trip.id)
+    .fetch_all(&mut *tx)
+    .await
+    .unwrap_or_default();
+
+    let mut current_versions: HashMap<String, i32> = HashMap::new();
+    for r in &locked_rows {
+        if let (Ok(id), Ok(ver)) = (r.try_get::<String, _>("id"), r.try_get::<i32, _>("version")) {
+            current_versions.insert(id, ver);
+        }
+    }
+
+    for (sid, exp_ver) in &expected_versions {
+        if current_versions.get(sid) != Some(exp_ver) {
+            let _ = tx.rollback().await;
+            return with_rate_limit(
+                api_error(
+                    StatusCode::CONFLICT,
+                    "CONFLICT",
+                    "Lịch trình vừa được cập nhật bởi phiên khác. Vui lòng tải lại.",
+                ),
+                600,
+                rem,
+                reset,
+            );
+        }
+    }
+
+    for (new_pos, (sid, new_start_time)) in opt.updated_start_times.iter().enumerate() {
+        let cur_ver = current_versions.get(sid).copied().unwrap_or(1);
+        if sqlx::query(
+            "UPDATE stops SET position = $1, start_time = $2, version = $3, updated_at = now() WHERE id = $4 AND trip_id = $5",
+        )
+        .bind(new_pos as i32)
+        .bind(new_start_time)
+        .bind(cur_ver + 1)
+        .bind(sid)
+        .bind(&trip.id)
+        .execute(&mut *tx)
+        .await
+        .is_err()
+        {
+            let _ = tx.rollback().await;
+            return with_rate_limit(
+                api_error(
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    "INTERNAL_ERROR",
+                    "Lỗi lưu thứ tự tối ưu.",
+                ),
+                600,
+                rem,
+                reset,
+            );
+        }
+    }
+
+    let _ = sqlx::query("UPDATE trips SET updated_at = now() WHERE id = $1")
+        .bind(&trip.id)
+        .execute(&mut *tx)
+        .await;
+
+    if tx.commit().await.is_err() {
+        return with_rate_limit(
+            api_error(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "INTERNAL_ERROR",
+                "Lỗi lưu thay đổi.",
+            ),
+            600,
+            rem,
+            reset,
+        );
+    }
+
+    let updated_rows = sqlx::query(
+        "SELECT * FROM stops WHERE day_id = $1 AND trip_id = $2 ORDER BY position ASC, start_time ASC",
+    )
+    .bind(&day_id)
+    .bind(&trip.id)
+    .fetch_all(state.pool())
+    .await
+    .unwrap_or_default();
+
+    let updated_refs: Vec<&sqlx::postgres::PgRow> = updated_rows.iter().collect();
+    let stop_dtos: Vec<Value> = updated_rows
+        .iter()
+        .map(|r| stop_row_to_dto(r, &place_map))
+        .collect();
+    let maps_legs = build_maps_legs(&updated_refs);
+
+    record_trip_activity(
+        state.pool(),
+        &trip.id,
+        &user.id,
+        "stops:optimized",
+        &format!(
+            "{} đã tối ưu thứ tự {} điểm dừng.",
+            actor_label(&user),
+            opt.ordered_stop_ids.len()
+        ),
+        json!({
+            "dayId": day_id,
+            "profile": profile,
+            "changed": opt.changed,
+            "totalDistanceM": opt.total_distance_m,
+            "totalDurationS": opt.total_duration_s,
+            "matrixSource": matrix.source,
+        }),
+    )
+    .await;
+
+    with_rate_limit(
+        api_json(
+            StatusCode::OK,
+            json!({
+                "changed": opt.changed,
+                "orderedStopIds": opt.ordered_stop_ids,
+                "stops": stop_dtos,
+                "totalDistanceM": opt.total_distance_m,
+                "totalDurationS": opt.total_duration_s,
+                "matrixSource": matrix.source,
+                "timeCascadeOverflow": opt.time_cascade_overflow,
+                "overflowStopIds": opt.overflow_stop_ids,
+                "mapsExportLegs": maps_legs,
+            }),
+        ),
         600,
         rem,
         reset,

@@ -705,6 +705,7 @@
               '<button type="button" class="tt-btn tt-btn-outline tt-btn-sm" onclick="shiftDay(\'' + ttEsc(day.id) + '\', 60)">+60p</button>' +
               '<input class="tt-input tt-shift-input" type="number" min="-360" max="360" value="30" data-shift-input="' + ttEsc(day.id) + '" aria-label="Số phút dời giờ">' +
               '<button type="button" class="tt-btn tt-btn-outline tt-btn-sm" onclick="shiftDayCustom(\'' + ttEsc(day.id) + '\')">Dời giờ</button>' +
+              '<button type="button" class="tt-btn tt-btn-primary tt-btn-sm" onclick="optimizeDay(\'' + ttEsc(day.id) + '\', this)">Tối ưu lộ trình</button>' +
             '</div>' +
             '<div class="tt-stack" style="gap:8px;">' + stopsHtml + '</div>' +
             '<div style="padding-top:6px;">' +
@@ -867,6 +868,36 @@
       var inp = document.querySelector('[data-shift-input="' + dayId + '"]');
       if (!inp) return;
       window.shiftDay(dayId, inp.value);
+    };
+
+    window.optimizeDay = async function (dayId, btn) {
+      if (btn) btn.disabled = true;
+      try {
+        var res = await ttEditorApi('/api/trips/' + encodeURIComponent(editorState.trip.id) + '/days/' + encodeURIComponent(dayId) + '/optimize', {
+          method: 'POST',
+          body: {
+            profile: 'driving',
+            lockFirstStop: true,
+            cascadeTimes: true
+          }
+        });
+        if (window.ttSyncStopsFromServer && res && Array.isArray(res.stops)) {
+          window.ttSyncStopsFromServer(res.stops);
+        }
+        await reloadItinerary(false);
+        if (res && res.timeCascadeOverflow) {
+          ttToast('Đã tối ưu lộ trình, nhưng một số điểm cuối ngày vượt quá 23:59 nên giữ nguyên giờ cũ.', true);
+        } else if (res && res.changed) {
+          var km = ((res.totalDistanceM || 0) / 1000).toFixed(1);
+          ttToast('Đã tối ưu lộ trình ngày (' + km + ' km)');
+        } else {
+          ttToast('Thứ tự điểm dừng hiện tại đã tối ưu.');
+        }
+      } catch (err) {
+        ttToast(err.message, true);
+      } finally {
+        if (btn) btn.disabled = false;
+      }
     };
 
     window.reorderStop = async function (dayId, stopId, dir) {
