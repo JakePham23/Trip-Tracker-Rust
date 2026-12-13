@@ -349,8 +349,48 @@ struct DueReminderItem {
     local_date_ymd: String,
 }
 
+#[derive(Debug, Clone, Copy, Default)]
+pub(crate) struct ReminderScanSummary {
+    pub scanned_trips: usize,
+    pub created_count: u64,
+    pub skipped_duplicate_count: u64,
+    pub stops_marked_count: usize,
+    pub push_delivered_count: usize,
+}
+
+pub(crate) async fn run_reminders_scan_internal(
+    state: Arc<AppState>,
+) -> Result<ReminderScanSummary, String> {
+    let mut conn = state
+        .pool()
+        .acquire()
+        .await
+        .map_err(|e| format!("acquire advisory lock conn: {e}"))?;
+    let acquired: bool = sqlx::query_scalar("SELECT pg_try_advisory_lock($1)")
+        .bind(LOCK_REMINDERS_SCAN)
+        .fetch_one(&mut *conn)
+        .await
+        .map_err(|e| format!("pg_try_advisory_lock: {e}"))?;
+    if !acquired {
+        return Ok(ReminderScanSummary::default());
+    }
+    let res = run_reminders_scan_with_summary(state, false).await;
+    let _ = sqlx::query("SELECT pg_advisory_unlock($1)")
+        .bind(LOCK_REMINDERS_SCAN)
+        .execute(&mut *conn)
+        .await;
+    res
+}
+
 /// Executes `reminders.scan` directly against PostgreSQL.
 async fn run_reminders_scan(state: Arc<AppState>) -> Result<(), String> {
+    run_reminders_scan_with_summary(state, true).await.map(|_| ())
+}
+
+pub(crate) async fn run_reminders_scan_with_summary(
+    state: Arc<AppState>,
+    cross_process: bool,
+) -> Result<ReminderScanSummary, String> {
     let pool = state.pool();
     let now = Utc::now();
     let now_ms = now.timestamp_millis();
@@ -372,7 +412,7 @@ async fn run_reminders_scan(state: Arc<AppState>) -> Result<(), String> {
 
     if trip_rows.is_empty() {
         tracing::info!(scanned_trips = 0, created = 0, "reminders.scan complete");
-        return Ok(());
+        return Ok(ReminderScanSummary::default());
     }
 
     let trip_ids: Vec<String> = trip_rows
@@ -514,6 +554,7 @@ async fn run_reminders_scan(state: Arc<AppState>) -> Result<(), String> {
     let mut created_count: u64 = 0;
     let mut skipped_duplicate_count: u64 = 0;
     let mut marked_stop_ids: HashSet<String> = HashSet::new();
+    let mut push_delivered_count: usize = 0;
 
     for tr in &trip_rows {
         let trip_id: String = tr.try_get("id").unwrap_or_default();
@@ -697,18 +738,39 @@ async fn run_reminders_scan(state: Arc<AppState>) -> Result<(), String> {
                 }
 
                 created_count += 1;
-                let payload = json!({
-                    "type": "notification",
-                    "id": notif_id,
-                    "userId": user_id,
-                    "tripId": item.trip_id,
-                    "stopId": item.stop_id,
-                    "kind": item.kind,
-                    "title": item.title,
-                    "body": item.body,
-                    "url": url,
-                });
-                let _ = state.realtime_tx.send(payload.to_string());
+                let envelope = crate::services::realtime::RealtimeEnvelope::new(
+                    format!("user:{user_id}"),
+                    "notification",
+                    json!({
+                        "id": notif_id,
+                        "userId": user_id,
+                        "tripId": item.trip_id,
+                        "stopId": item.stop_id,
+                        "kind": item.kind,
+                        "title": item.title,
+                        "body": item.body,
+                        "url": url,
+                    }),
+                )
+                .with_trip_id(&item.trip_id);
+                if cross_process {
+                    crate::services::realtime::publish_cross_process(&state, envelope).await;
+                } else {
+                    crate::services::realtime::publish(&state, envelope);
+                }
+
+                let push_report = crate::services::push::deliver_to_user(
+                    pool,
+                    &user_id,
+                    &crate::services::push::PushPayload {
+                        title: item.title.clone(),
+                        body: item.body.clone(),
+                        url: url.clone(),
+                        tag: format!("tt-{}", item.kind),
+                    },
+                )
+                .await;
+                push_delivered_count += push_report.delivered;
 
                 if item.kind == "before_stop"
                     && let Some(ref sid) = item.stop_id
@@ -730,9 +792,16 @@ async fn run_reminders_scan(state: Arc<AppState>) -> Result<(), String> {
         created = created_count,
         skipped_duplicates = skipped_duplicate_count,
         stops_marked = marked_stop_ids.len(),
+        push_delivered = push_delivered_count,
         "reminders.scan complete"
     );
-    Ok(())
+    Ok(ReminderScanSummary {
+        scanned_trips: trip_rows.len(),
+        created_count,
+        skipped_duplicate_count,
+        stops_marked_count: marked_stop_ids.len(),
+        push_delivered_count,
+    })
 }
 
 /// Executes `analytics.rollup` for the default 2-day rolling window.

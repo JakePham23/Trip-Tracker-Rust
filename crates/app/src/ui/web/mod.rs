@@ -58,6 +58,15 @@ pub(crate) fn render_html<T: Template>(tpl: T, status: StatusCode) -> Response {
     }
 }
 
+pub(crate) fn render_private_html<T: Template>(tpl: T, status: StatusCode) -> Response {
+    let mut res = render_html(tpl, status);
+    res.headers_mut().insert(
+        axum::http::header::CACHE_CONTROL,
+        axum::http::HeaderValue::from_static("private, no-store"),
+    );
+    res
+}
+
 pub(crate) fn auth_ctx(user: &Option<AuthUser>) -> (bool, String) {
     match user {
         Some(u) => (true, u.display_name.clone()),
@@ -88,6 +97,7 @@ where
     Router::new()
         .route("/assets/css/{file}", get(assets::asset_css_handler))
         .route("/assets/js/{file}", get(assets::asset_js_handler))
+        .route("/assets/fonts/{file}", get(assets::asset_font_handler))
         .route(
             "/assets/js/widgets/{file}",
             get(assets::asset_widget_js_handler),
@@ -160,6 +170,7 @@ where
         .route("/admin-portal", get(account::admin_portal_handler))
         .route("/dev/mail", get(account::dev_mail_handler))
         .route("/manifest.webmanifest", get(assets::manifest_handler))
+        .route("/assets-manifest.json", get(assets::assets_manifest_handler))
         .nest_service(
             "/seed-images",
             ServeDir::new(public_dir.join("seed-images")),
@@ -182,7 +193,7 @@ where
             "/pwa-maskable-512x512.png",
             ServeFile::new(public_dir.join("pwa-maskable-512x512.png")),
         )
-        .route_service("/sw.js", ServeFile::new(public_dir.join("sw.js")))
+        .route("/sw.js", get(assets::sw_js_handler))
         .fallback(fallback_not_found)
 }
 

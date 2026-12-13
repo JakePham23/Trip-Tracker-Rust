@@ -9,7 +9,7 @@ use crate::http::authenticate_request;
 use crate::state::get_state;
 
 use super::format::short_text;
-use super::{TokenQuery, auth_ctx, not_found_response, render_html};
+use super::{TokenQuery, auth_ctx, not_found_response, render_html, render_private_html};
 
 #[derive(Debug, Deserialize, Default)]
 pub(crate) struct LoginQuery {
@@ -281,7 +281,7 @@ pub(crate) async fn me_handler(headers: HeaderMap) -> Response {
             (String::new(), String::new(), 0, 0, 0, 0)
         };
 
-    render_html(
+    render_private_html(
         MeTemplate {
             active_nav: "me",
             is_authenticated,
@@ -324,7 +324,7 @@ pub(crate) async fn profile_handler(headers: HeaderMap) -> Response {
         (String::new(), String::new(), String::new())
     };
 
-    render_html(
+    render_private_html(
         ProfileTemplate {
             active_nav: "me",
             is_authenticated,
@@ -461,7 +461,7 @@ pub(crate) async fn settings_devices_handler(headers: HeaderMap) -> Response {
         vec![]
     };
 
-    render_html(
+    render_private_html(
         SettingsDevicesTemplate {
             active_nav: "me",
             is_authenticated,
@@ -496,7 +496,7 @@ pub(crate) async fn settings_notifications_handler(headers: HeaderMap) -> Respon
         vec![]
     };
 
-    render_html(
+    render_private_html(
         SettingsNotificationsTemplate {
             active_nav: "me",
             is_authenticated,
@@ -524,7 +524,7 @@ pub(crate) async fn settings_security_handler(headers: HeaderMap) -> Response {
         false
     };
 
-    render_html(
+    render_private_html(
         SettingsSecurityTemplate {
             active_nav: "me",
             is_authenticated,

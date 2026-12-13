@@ -42,6 +42,74 @@
     if (qhe && s.quietHoursEnd) qhe.value = String(s.quietHoursEnd);
   }
 
+  var _vapidPublicKey = '';
+
+  function urlBase64ToUint8Array(base64String) {
+    var padding = '='.repeat((4 - (base64String.length % 4)) % 4);
+    var base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
+    var rawData = window.atob(base64);
+    var outputArray = new Uint8Array(rawData.length);
+    for (var i = 0; i < rawData.length; ++i) {
+      outputArray[i] = rawData.charCodeAt(i);
+    }
+    return outputArray;
+  }
+
+  async function syncPushToggleUi(statusEl, pushCount) {
+    if (!statusEl) return;
+    statusEl.textContent = 'Thiết bị Web Push đã đăng ký: ' + pushCount + ' ';
+    if (!('serviceWorker' in navigator) || !('PushManager' in window)) return;
+    if (!_vapidPublicKey) return;
+
+    try {
+      var reg = await navigator.serviceWorker.ready;
+      var sub = await reg.pushManager.getSubscription();
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'tt-btn tt-btn-outline tt-btn-sm';
+      btn.style.marginLeft = '8px';
+      btn.textContent = sub ? 'Tắt Web Push trên thiết bị này' : 'Bật Web Push trên thiết bị này';
+      btn.addEventListener('click', async function () {
+        btn.disabled = true;
+        try {
+          if (sub) {
+            await apiCall('/api/push/subscriptions', {
+              method: 'DELETE',
+              body: { endpoint: sub.endpoint }
+            });
+            await sub.unsubscribe();
+            toast('Đã tắt thông báo đẩy trên thiết bị này');
+          } else {
+            var perm = await Notification.requestPermission();
+            if (perm !== 'granted') {
+              toast('Trình duyệt chưa cấp quyền thông báo.', true);
+              btn.disabled = false;
+              return;
+            }
+            var created = await reg.pushManager.subscribe({
+              userVisibleOnly: true,
+              applicationServerKey: urlBase64ToUint8Array(_vapidPublicKey)
+            });
+            var jsonSub = created.toJSON();
+            await apiCall('/api/push/subscriptions', {
+              method: 'POST',
+              body: {
+                endpoint: jsonSub.endpoint,
+                keys: jsonSub.keys
+              }
+            });
+            toast('Đã bật thông báo đẩy trên thiết bị này');
+          }
+          await loadPreferences();
+        } catch (err) {
+          toast((err && err.message) || 'Không thể cập nhật đăng ký Web Push.', true);
+          btn.disabled = false;
+        }
+      });
+      statusEl.appendChild(btn);
+    } catch (_) {}
+  }
+
   async function loadPreferences() {
     var form = document.getElementById('notif-prefs-form');
     if (!form) return;
@@ -51,9 +119,10 @@
       if (res && res.settings) {
         applySettingsToForm(res.settings);
       }
+      _vapidPublicKey = (res && res.vapidPublicKey) || '';
       if (statusEl) {
         var pushCount = Number((res && res.pushSubscriptionCount) || 0);
-        statusEl.textContent = 'Thiết bị Web Push đã đăng ký: ' + pushCount;
+        await syncPushToggleUi(statusEl, pushCount);
       }
     } catch (err) {
       if (statusEl) statusEl.textContent = 'Không thể tải cài đặt thông báo.';
@@ -175,8 +244,63 @@
     }
   }
 
+  function prependNotificationCard(n) {
+    var list = document.getElementById('notif-list');
+    if (!list || !n) return;
+    var card = document.createElement('div');
+    card.className = 'tt-card';
+    var header = document.createElement('div');
+    header.className = 'tt-between';
+    var strong = document.createElement('strong');
+    strong.textContent = n.title || 'Thông báo mới';
+    var time = document.createElement('span');
+    time.className = 'tt-muted';
+    time.style.fontSize = '0.8rem';
+    time.textContent = 'Vừa xong';
+    header.appendChild(strong);
+    header.appendChild(time);
+    var body = document.createElement('p');
+    body.className = 'tt-muted';
+    body.style.margin = '0';
+    body.textContent = n.body || '';
+    card.appendChild(header);
+    card.appendChild(body);
+    list.prepend(card);
+  }
+
+  function connectNotificationsStream() {
+    var list = document.getElementById('notif-list');
+    if (!list) return;
+    var connectFn = (window.TT && window.TT.sse && typeof window.TT.sse.connect === 'function')
+      ? window.TT.sse.connect
+      : function (u, h) {
+          if (typeof EventSource === 'undefined') return null;
+          var es = new EventSource(u, { withCredentials: true });
+          Object.keys(h || {}).forEach(function (k) { es.addEventListener(k, h[k]); });
+          return es;
+        };
+
+    var es = connectFn('/api/notifications/stream', {
+      notification: function (ev) {
+        try {
+          var n = JSON.parse(ev.data || '{}');
+          prependNotificationCard(n);
+          if (n.title) toast(n.title);
+        } catch (_) {}
+      },
+      resync: function () {
+        apiCall('/api/notifications?limit=20', { method: 'GET' }).catch(function () {});
+      }
+    });
+
+    window.addEventListener('pagehide', function () {
+      if (es && typeof es.close === 'function') es.close();
+    });
+  }
+
   document.addEventListener('DOMContentLoaded', function () {
     loadPreferences();
+    connectNotificationsStream();
     var form = document.getElementById('notif-prefs-form');
     if (form) form.addEventListener('submit', savePreferences);
     var testBtn = document.getElementById('notif-test-btn');

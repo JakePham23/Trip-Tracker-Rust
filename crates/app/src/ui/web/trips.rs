@@ -16,7 +16,7 @@ use super::format::{
     place_thumb_url, safe_json_script, stop_status_label, summarize_trip_days,
     transport_mode_label, trip_status_label, trip_visibility_label,
 };
-use super::{CompareQuery, SearchQuery, auth_ctx, not_found_response, render_html};
+use super::{CompareQuery, SearchQuery, auth_ctx, not_found_response, render_html, render_private_html};
 
 #[derive(Clone, Debug)]
 pub struct TripCard {
@@ -773,7 +773,7 @@ pub(crate) async fn trips_handler(headers: HeaderMap) -> Response {
         vec![]
     };
 
-    render_html(
+    render_private_html(
         TripsTemplate {
             active_nav: "trips",
             is_authenticated,
@@ -1469,7 +1469,7 @@ pub(crate) async fn trip_detail_handler(headers: HeaderMap, Path(id): Path<Strin
     let visibility_label = trip_visibility_label(&trip.visibility);
     let day_count = days.len();
 
-    render_html(
+    render_private_html(
         TripDetailTemplate {
             active_nav: "trips",
             is_authenticated,
@@ -1556,7 +1556,7 @@ pub(crate) async fn trip_edit_handler(headers: HeaderMap, Path(id): Path<String>
         (false, "{}".to_string(), "{}".to_string())
     };
 
-    render_html(
+    render_private_html(
         TripEditTemplate {
             active_nav: "trips",
             is_authenticated,
@@ -1681,7 +1681,7 @@ pub(crate) async fn join_trip_handler(headers: HeaderMap, Path(token): Path<Stri
     let user = authenticate_request(&state, &headers).await;
     let (is_authenticated, user_display_name) = auth_ctx(&user);
 
-    render_html(
+    render_private_html(
         JoinTripTemplate {
             active_nav: "trips",
             is_authenticated,

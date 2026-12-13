@@ -721,16 +721,21 @@ async fn handle_moderation_reports_create(req: Request) -> Response {
         return attach_rl(db_err_response(), 600, rl);
     }
 
-    let _ = state.realtime_tx.send(
-        json!({
-            "channel": "moderation:queue",
-            "type": if quarantined_post { "report:auto_quarantine" } else { "report:high_priority" },
-            "resourceType": if target_type == "post" { "post" } else { "notification" },
-            "resourceId": if target_type == "post" { target_id.clone() } else { id.clone() },
-            "version": 1,
-            "at": now.to_rfc3339(),
-        })
-        .to_string(),
+    crate::services::realtime::publish(
+        &state,
+        crate::services::realtime::RealtimeEnvelope::new(
+            "moderation:queue",
+            if quarantined_post {
+                "report:auto_quarantine"
+            } else {
+                "report:high_priority"
+            },
+            json!({
+                "resourceType": if target_type == "post" { "post" } else { "notification" },
+                "resourceId": if target_type == "post" { target_id.clone() } else { id.clone() },
+                "version": 1,
+            }),
+        ),
     );
 
     attach_rl(
@@ -1820,22 +1825,7 @@ async fn handle_notifications_stream(req: Request) -> Response {
     let updates = BroadcastStream::new(rx).filter_map(move |msg| {
         let target_channel = target_channel.clone();
         async move {
-            let Ok(raw) = msg else { return None };
-            let Ok(val) = serde_json::from_str::<Value>(&raw) else {
-                return None;
-            };
-            if val.get("channel").and_then(Value::as_str) != Some(target_channel.as_str()) {
-                return None;
-            }
-            let event_name = val
-                .get("event")
-                .and_then(Value::as_str)
-                .unwrap_or("notification")
-                .to_string();
-            let data = val.get("data").cloned().unwrap_or(val);
-            Some(Ok::<Event, Infallible>(
-                Event::default().event(event_name).data(data.to_string()),
-            ))
+            crate::services::realtime::sse_event_from_broadcast(msg, &target_channel)
         }
     });
 
@@ -1900,21 +1890,32 @@ async fn handle_notifications_test(req: Request) -> Response {
     };
 
     let dto = row_to_notification_json(&row);
-    let _ = state.realtime_tx.send(
-        json!({
-            "channel": format!("user:{}", user.id),
-            "event": "notification",
-            "data": dto,
-        })
-        .to_string(),
+    crate::services::realtime::publish(
+        &state,
+        crate::services::realtime::RealtimeEnvelope::new(
+            format!("user:{}", user.id),
+            "notification",
+            dto.clone(),
+        ),
     );
+    let push_report = crate::services::push::deliver_to_user(
+        state.pool(),
+        &user.id,
+        &crate::services::push::PushPayload {
+            title: title.to_string(),
+            body: body.to_string(),
+            url: "/me".to_string(),
+            tag: "tt-test".to_string(),
+        },
+    )
+    .await;
 
     attach_rl(
         api_json(
             StatusCode::CREATED,
             json!({
                 "notification": dto,
-                "pushDelivered": 0,
+                "pushDelivered": push_report.delivered,
             }),
         ),
         600,
@@ -2431,16 +2432,7 @@ async fn handle_realtime_stream(req: Request) -> Response {
     let updates = BroadcastStream::new(rx).filter_map(move |msg| {
         let target_channel = subscribe_channel.clone();
         async move {
-            let Ok(raw) = msg else { return None };
-            let Ok(val) = serde_json::from_str::<Value>(&raw) else {
-                return None;
-            };
-            if val.get("channel").and_then(Value::as_str) != Some(target_channel.as_str()) {
-                return None;
-            }
-            Some(Ok::<Event, Infallible>(
-                Event::default().event("message").data(raw),
-            ))
+            crate::services::realtime::sse_event_from_broadcast(msg, &target_channel)
         }
     });
 
@@ -3859,24 +3851,23 @@ async fn handle_internal_reminders_scan(req: Request) -> Response {
         return r;
     }
 
-    let scanned_trips: i64 = sqlx::query_scalar(
-        "SELECT COUNT(*)::bigint FROM trips WHERE deleted_at IS NULL AND status IN ('planning', 'ongoing')",
-    )
-    .fetch_one(state.pool())
-    .await
-    .unwrap_or(0);
-
-    api_json(
-        StatusCode::OK,
-        json!({
-            "ok": true,
-            "summary": {
-                "scannedTrips": scanned_trips,
-                "createdCount": 0,
-                "skippedDuplicateCount": 0,
-                "stopsMarkedCount": 0,
-                "pushDeliveredCount": 0,
-            }
-        }),
-    )
+    match crate::worker::run_reminders_scan_internal(state.clone()).await {
+        Ok(summary) => api_json(
+            StatusCode::OK,
+            json!({
+                "ok": true,
+                "summary": {
+                    "scannedTrips": summary.scanned_trips,
+                    "createdCount": summary.created_count,
+                    "skippedDuplicateCount": summary.skipped_duplicate_count,
+                    "stopsMarkedCount": summary.stops_marked_count,
+                    "pushDeliveredCount": summary.push_delivered_count,
+                }
+            }),
+        ),
+        Err(err) => {
+            tracing::error!(error = %err, "internal reminders scan failed");
+            db_err_response()
+        }
+    }
 }

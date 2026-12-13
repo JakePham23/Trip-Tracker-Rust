@@ -217,6 +217,7 @@ const ANY_ROUTES: &[(&str, ApiModule)] = &[
     ("/api/trips/compare/fork", ApiModule::TripsItinerary),
     ("/api/trips/public", ApiModule::Trips),
     ("/api/trips/public/{id}", ApiModule::Trips),
+    ("/api/trips/public/{id}/og", ApiModule::Trips),
     ("/api/trips/{id}", ApiModule::Trips),
     ("/api/trips/{id}/activity", ApiModule::Trips),
     ("/api/trips/{id}/checklist", ApiModule::TripsExtras),

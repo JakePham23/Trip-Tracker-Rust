@@ -457,20 +457,49 @@ async fn record_trip_activity(
     summary: &str,
     payload: Value,
 ) {
-    let _ = sqlx::query(
+    let id = Uuid::new_v4().to_string();
+    let row = sqlx::query(
         r#"
         INSERT INTO activity_log (id, trip_id, actor_id, event_type, summary, payload, created_at)
         VALUES ($1, $2, $3, $4, $5, $6, now())
+        RETURNING seq, created_at
         "#,
     )
-    .bind(Uuid::new_v4().to_string())
+    .bind(&id)
     .bind(trip_id)
     .bind(actor_id)
     .bind(event_type)
     .bind(summary)
-    .bind(payload)
-    .execute(pool)
-    .await;
+    .bind(&payload)
+    .fetch_optional(pool)
+    .await
+    .ok()
+    .flatten();
+
+    if let Some(row) = row {
+        let seq: i32 = row.try_get("seq").unwrap_or(0);
+        let created_at: DateTime<Utc> = row.try_get("created_at").unwrap_or_else(|_| Utc::now());
+        let state = crate::state::get_state().await;
+        crate::services::realtime::publish(
+            &state,
+            crate::services::realtime::RealtimeEnvelope::new(
+                format!("trip:{trip_id}"),
+                "activity",
+                json!({
+                    "seq": seq,
+                    "id": id,
+                    "tripId": trip_id,
+                    "actorId": actor_id,
+                    "eventType": event_type,
+                    "summary": summary,
+                    "payload": payload,
+                    "createdAt": created_at.to_rfc3339(),
+                }),
+            )
+            .with_id(seq as i64)
+            .with_trip_id(trip_id),
+        );
+    }
 }
 
 fn place_row_to_dto(row: &sqlx::postgres::PgRow) -> Value {

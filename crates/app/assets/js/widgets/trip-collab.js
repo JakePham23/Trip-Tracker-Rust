@@ -74,6 +74,7 @@
       days: [],
       stops: [],
       suggestions: [],
+      presence: [],
       loading: true,
       error: null,
       formKind: 'add',
@@ -247,8 +248,12 @@
         return;
       }
 
+      var presenceHtml = renderPresenceStrip();
       var headerHtml = '<div class="tt-between" style="margin-bottom:12px;flex-wrap:wrap;gap:8px;">' +
-        '<strong style="font-size:1.05rem;">Cộng tác &amp; Lịch sử phiên bản</strong>' +
+        '<div>' +
+          '<strong style="font-size:1.05rem;">Cộng tác &amp; Lịch sử phiên bản</strong>' +
+          '<div id="tt-collab-presence" style="margin-top:4px;">' + presenceHtml + '</div>' +
+        '</div>' +
         '<div class="tt-seg-tabs" role="tablist">' +
           '<button type="button" class="tt-seg-tab ' + (state.tab === 'proposals' ? 'active' : '') + '" data-collab-tab="proposals">Đề xuất (' + state.proposals.length + ')</button>' +
           '<button type="button" class="tt-seg-tab ' + (state.tab === 'versions' ? 'active' : '') + '" data-collab-tab="versions">Phiên bản (' + state.versions.length + ')</button>' +
@@ -404,7 +409,91 @@
       });
     }
 
+    function renderPresenceStrip() {
+      var list = Array.isArray(state.presence) ? state.presence : [];
+      if (list.length === 0) return '';
+      return '<span class="tt-muted" style="font-size:0.8rem;">Đang xem: ' +
+        list.map(function (m) {
+          return '<span class="tt-badge" style="margin-right:4px;">' + esc(m.displayName || m.username || 'Thành viên') + '</span>';
+        }).join('') +
+      '</span>';
+    }
+
+    function updatePresenceDom() {
+      var el = document.getElementById('tt-collab-presence');
+      if (el) el.innerHTML = renderPresenceStrip();
+    }
+
+    function connectRealtime() {
+      var sseUrl = '/api/trips/' + encodeURIComponent(tripId) + '/events';
+      var connectFn = (window.TT && window.TT.sse && typeof window.TT.sse.connect === 'function')
+        ? window.TT.sse.connect
+        : function (u, h) {
+            if (typeof EventSource === 'undefined') return null;
+            var es = new EventSource(u, { withCredentials: true });
+            Object.keys(h || {}).forEach(function (k) { es.addEventListener(k, h[k]); });
+            return es;
+          };
+
+      var reloadTimer = null;
+      function scheduleReload() {
+        clearTimeout(reloadTimer);
+        reloadTimer = setTimeout(loadAll, 350);
+      }
+
+      var es = connectFn(sseUrl, {
+        presence: function (ev) {
+          try {
+            var data = JSON.parse(ev.data || '{}');
+            state.presence = Array.isArray(data.members) ? data.members : [];
+            updatePresenceDom();
+          } catch (_) {}
+        },
+        activity: function () {
+          scheduleReload();
+        },
+        resync: function () {
+          scheduleReload();
+        },
+        kicked: function (ev) {
+          try {
+            var data = JSON.parse(ev.data || '{}');
+            toast(data.reason || 'Bạn không còn quyền truy cập chuyến đi này.', true);
+          } catch (_) {}
+          setTimeout(function () { window.location.href = '/trips'; }, 800);
+        }
+      });
+
+      var hbTimer = setInterval(function () {
+        if (document.visibilityState === 'hidden') return;
+        apiCall('/api/trips/' + encodeURIComponent(tripId) + '/presence/heartbeat', {
+          method: 'POST',
+          body: {}
+        }).then(function (res) {
+          if (res && Array.isArray(res.members)) {
+            state.presence = res.members;
+            updatePresenceDom();
+          }
+        }).catch(function () {});
+      }, 45000);
+
+      window.addEventListener('pagehide', function () {
+        clearInterval(hbTimer);
+        if (es && typeof es.close === 'function') es.close();
+        try {
+          fetch('/api/trips/' + encodeURIComponent(tripId) + '/presence/leave', {
+            method: 'POST',
+            credentials: 'same-origin',
+            keepalive: true,
+            headers: { 'Content-Type': 'application/json' },
+            body: '{}'
+          });
+        } catch (_) {}
+      });
+    }
+
     loadAll();
+    connectRealtime();
   }
 
   if (document.readyState === 'loading') {
