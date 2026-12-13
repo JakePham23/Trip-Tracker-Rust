@@ -112,6 +112,7 @@ pub async fn handle(route_key: &str, params: HashMap<String, String>, req: Reque
         "DELETE /api/trips/{id}/presence" => handle_presence_leave(req, &trip_id).await,
         "GET /api/trips/{id}/recommendations" => handle_trip_recommendations(req, &trip_id).await,
         "GET /api/trips/{id}/poster" => handle_trip_poster(req, &trip_id).await,
+        "GET /api/trips/{id}/export.ics" => handle_trip_export_ics(req, &trip_id).await,
         "POST /api/import/guest" => handle_import_guest(req).await,
         _ => api_error(
             StatusCode::NOT_FOUND,
@@ -4739,6 +4740,254 @@ async fn handle_trip_poster(req: Request, trip_id: &str) -> Response {
         HeaderValue::from_static("no-referrer"),
     );
     if let Ok(cd) = HeaderValue::from_str(&format!("inline; filename=\"{filename}\"")) {
+        resp.headers_mut()
+            .insert(HeaderName::from_static("content-disposition"), cd);
+    }
+    resp.headers_mut().insert(
+        HeaderName::from_static("cache-control"),
+        HeaderValue::from_static(if is_public {
+            "public, max-age=300"
+        } else {
+            "private, max-age=60"
+        }),
+    );
+    with_rl_headers(resp, 120, rl)
+}
+
+// ─── Route 16b: GET /api/trips/{id}/export.ics ───────────────────────────────
+
+fn slugify_ascii_filename(raw: &str, fallback: &str) -> String {
+    let mut out = String::new();
+    let mut prev_dash = false;
+    for ch in raw.chars() {
+        if ch.is_ascii_alphanumeric() {
+            out.push(ch.to_ascii_lowercase());
+            prev_dash = false;
+        } else if !prev_dash && !out.is_empty() {
+            out.push('-');
+            prev_dash = true;
+        }
+    }
+    let trimmed = out.trim_matches('-');
+    if trimmed.is_empty() {
+        fallback.to_string()
+    } else {
+        trimmed.chars().take(48).collect()
+    }
+}
+
+async fn handle_trip_export_ics(req: Request, trip_id: &str) -> Response {
+    let state = get_state().await;
+    let headers = req.headers().clone();
+    let rl = match enforce_rate_limit(&state, "trip.export.ics", &headers, 120, 60).await {
+        Ok(v) => v,
+        Err(resp) => return resp,
+    };
+    let user = authenticate_request(&state, &headers).await;
+
+    let qparams = parse_query_params(req.uri());
+    let share_token = qparams
+        .get("shareToken")
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty());
+    if let Some(ref st) = share_token
+        && (st.len() < 16 || st.len() > 200)
+    {
+        return with_rl_headers(
+            api_error(
+                StatusCode::BAD_REQUEST,
+                "VALIDATION_ERROR",
+                "Tham số shareToken không hợp lệ.",
+            ),
+            120,
+            rl,
+        );
+    }
+    let anchor_date = qparams
+        .get("anchorDate")
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty());
+    if let Some(ref ad) = anchor_date
+        && chrono::NaiveDate::parse_from_str(ad, "%Y-%m-%d").is_err()
+    {
+        return with_rl_headers(
+            api_error(
+                StatusCode::BAD_REQUEST,
+                "VALIDATION_ERROR",
+                "Tham số anchorDate phải có định dạng YYYY-MM-DD.",
+            ),
+            120,
+            rl,
+        );
+    }
+
+    let row = sqlx::query(
+        r#"
+        SELECT id, owner_id, name, start_date, departure, timezone, budget,
+               status, visibility, purpose, is_curated_benchmark, curated_meta_json,
+               share_token_hash, hide_costs_in_share, hide_lodging_in_share,
+               forked_from, created_at, updated_at
+        FROM trips
+        WHERE id = $1 AND deleted_at IS NULL
+        LIMIT 1
+        "#,
+    )
+    .bind(trip_id)
+    .fetch_optional(state.pool())
+    .await
+    .ok()
+    .flatten();
+
+    let Some(r) = row else {
+        return with_rl_headers(
+            api_error(
+                StatusCode::NOT_FOUND,
+                "NOT_FOUND",
+                "Không tìm thấy chuyến đi.",
+            ),
+            120,
+            rl,
+        );
+    };
+    let Ok(trip) = trip_from_row(&r) else {
+        return with_rl_headers(
+            api_error(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "DB_ERROR",
+                "Lỗi đọc dữ liệu.",
+            ),
+            120,
+            rl,
+        );
+    };
+
+    let membership_role: Option<String> = match user.as_ref() {
+        Some(u) if trip.owner_id == u.id => Some("owner".to_string()),
+        Some(u) => {
+            sqlx::query("SELECT role FROM trip_members WHERE trip_id = $1 AND user_id = $2 LIMIT 1")
+                .bind(&trip.id)
+                .bind(&u.id)
+                .fetch_optional(state.pool())
+                .await
+                .ok()
+                .flatten()
+                .and_then(|mr| mr.try_get("role").ok())
+        }
+        None => None,
+    };
+
+    let is_member = matches!(
+        resolve_trip_role(user.as_ref(), &trip, membership_role.as_deref()).as_str(),
+        "owner" | "editor" | "viewer"
+    ) || user.as_ref().is_some_and(|u| u.role == "admin");
+
+    let mut has_valid_share_token = false;
+    let mut link_hide_costs = trip.hide_costs_in_share;
+    let mut link_hide_lodging = trip.hide_lodging_in_share;
+
+    if !is_member && let Some(st) = share_token.as_deref() {
+        let provided_hash = sha256_hex(st);
+        if let Some(stored_hash) = trip.share_token_hash.as_deref()
+            && constant_time_eq(&provided_hash, stored_hash)
+        {
+            has_valid_share_token = true;
+        }
+        if !has_valid_share_token {
+            let link_row = sqlx::query(
+                r#"
+                SELECT hide_costs, hide_lodging
+                FROM share_links
+                WHERE trip_id = $1 AND token_hash = $2 AND revoked_at IS NULL
+                  AND (expires_at IS NULL OR expires_at > now())
+                LIMIT 1
+                "#,
+            )
+            .bind(&trip.id)
+            .bind(&provided_hash)
+            .fetch_optional(state.pool())
+            .await
+            .ok()
+            .flatten();
+            if let Some(lr) = link_row {
+                has_valid_share_token = true;
+                link_hide_costs = lr
+                    .try_get("hide_costs")
+                    .unwrap_or(trip.hide_costs_in_share);
+                link_hide_lodging = lr
+                    .try_get("hide_lodging")
+                    .unwrap_or(trip.hide_lodging_in_share);
+            }
+        }
+    }
+
+    let is_public = trip.visibility == "public";
+    if !is_member && !has_valid_share_token && !is_public {
+        if user.is_none() {
+            return with_rl_headers(
+                api_error(
+                    StatusCode::UNAUTHORIZED,
+                    "UNAUTHORIZED",
+                    "Vui lòng đăng nhập để xuất lịch chuyến đi này.",
+                ),
+                120,
+                rl,
+            );
+        }
+        return with_rl_headers(
+            api_error(
+                StatusCode::FORBIDDEN,
+                "FORBIDDEN",
+                "Bạn không có quyền xuất lịch chuyến đi này.",
+            ),
+            120,
+            rl,
+        );
+    }
+
+    let mut detail = match hydrate_trip_detail(
+        &state,
+        &trip,
+        user.as_ref(),
+        membership_role.as_deref(),
+        false,
+    )
+    .await
+    {
+        Ok(d) => d,
+        Err(resp) => return with_rl_headers(resp, 120, rl),
+    };
+    if !is_member {
+        detail = redact_trip_for_share(detail, link_hide_costs, link_hide_lodging);
+    }
+
+    let ics_body = match crate::services::routing::build_trip_ics(
+        &detail,
+        anchor_date.as_deref(),
+        Utc::now(),
+    ) {
+        Ok(s) => s,
+        Err(msg) => {
+            return with_rl_headers(
+                api_error(StatusCode::BAD_REQUEST, "VALIDATION_ERROR", msg),
+                120,
+                rl,
+            );
+        }
+    };
+
+    let slug = slugify_ascii_filename(&trip.name, &trip.id);
+    let filename = format!("trip-{slug}.ics");
+    let mut resp = (StatusCode::OK, ics_body).into_response();
+    let h = resp.headers_mut();
+    h.insert(
+        HeaderName::from_static("content-type"),
+        HeaderValue::from_static("text/calendar; charset=utf-8"),
+    );
+    h.insert(
+        HeaderName::from_static("x-content-type-options"),
+        HeaderValue::from_static("nosniff"),
+    );
+    if let Ok(cd) = HeaderValue::from_str(&format!("attachment; filename=\"{filename}\"")) {
         resp.headers_mut()
             .insert(HeaderName::from_static("content-disposition"), cd);
     }

@@ -227,11 +227,16 @@ const ANY_ROUTES: &[(&str, ApiModule)] = &[
     ("/api/trips/{id}/days", ApiModule::TripsItinerary),
     ("/api/trips/{id}/days/{dayId}", ApiModule::TripsItinerary),
     (
+        "/api/trips/{id}/days/{dayId}/optimize",
+        ApiModule::TripsItinerary,
+    ),
+    (
         "/api/trips/{id}/days/{dayId}/shift",
         ApiModule::TripsItinerary,
     ),
     ("/api/trips/{id}/duplicate", ApiModule::Trips),
     ("/api/trips/{id}/events", ApiModule::Trips),
+    ("/api/trips/{id}/export.ics", ApiModule::Trips),
     ("/api/trips/{id}/expenses", ApiModule::TripsExtras),
     (
         "/api/trips/{id}/expenses/{expenseId}",

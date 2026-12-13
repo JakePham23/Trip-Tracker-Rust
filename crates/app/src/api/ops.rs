@@ -3778,7 +3778,7 @@ async fn handle_internal_content_pipeline_process(req: Request) -> Response {
 
     let job_row = sqlx::query(
         r#"
-        SELECT id, place_id, attempts
+        SELECT id, place_id, attempts, max_attempts
         FROM content_jobs
         WHERE status = 'queued' AND scheduled_for <= now()
         ORDER BY scheduled_for ASC
@@ -3805,44 +3805,94 @@ async fn handle_internal_content_pipeline_process(req: Request) -> Response {
     let job_id: String = job.try_get("id").unwrap_or_default();
     let place_id: String = job.try_get("place_id").unwrap_or_default();
     let attempts: i32 = job.try_get("attempts").unwrap_or(0);
+    let max_attempts: i32 = job.try_get("max_attempts").unwrap_or(3);
+    let new_attempts = attempts + 1;
 
-    let _ = sqlx::query(
+    if sqlx::query(
         "UPDATE content_jobs SET status = 'processing', locked_by = $1, locked_at = now(), attempts = $2, updated_at = now() WHERE id = $3",
     )
     .bind(&worker_id)
-    .bind(attempts + 1)
+    .bind(new_attempts)
     .bind(&job_id)
     .execute(&mut *tx)
-    .await;
-
-    let run_id = format!("run-cpipe-{}", Uuid::new_v4());
-    let _ = sqlx::query(
-        "INSERT INTO content_runs (id, place_id, status, started_at, finished_at, created_at, updated_at) VALUES ($1, $2, 'completed', now(), now(), now(), now()) ON CONFLICT DO NOTHING",
-    )
-    .bind(&run_id)
-    .bind(&place_id)
-    .execute(&mut *tx)
-    .await;
-
-    let _ = sqlx::query(
-        "UPDATE content_jobs SET status = 'completed', locked_by = NULL, locked_at = NULL, updated_at = now() WHERE id = $1",
-    )
-    .bind(&job_id)
-    .execute(&mut *tx)
-    .await;
+    .await
+    .is_err()
+    {
+        let _ = tx.rollback().await;
+        return db_err_response();
+    }
 
     if tx.commit().await.is_err() {
         return db_err_response();
     }
 
-    api_json(
-        StatusCode::OK,
-        json!({
-            "ok": true,
-            "jobId": job_id,
-            "runId": run_id,
-        }),
-    )
+    match crate::services::pipeline::execute_place_pipeline_run(state.pool(), &place_id, 2).await {
+        Ok(result) => {
+            if sqlx::query(
+                "UPDATE content_jobs SET status = 'completed', locked_by = NULL, locked_at = NULL, last_error = NULL, updated_at = now() WHERE id = $1",
+            )
+            .bind(&job_id)
+            .execute(state.pool())
+            .await
+            .is_err()
+            {
+                return db_err_response();
+            }
+
+            api_json(
+                StatusCode::OK,
+                json!({
+                    "ok": true,
+                    "jobId": job_id,
+                    "runId": result.run_id,
+                }),
+            )
+        }
+        Err(err) => {
+            let err_msg = err.to_string();
+            let is_not_found = matches!(
+                err,
+                crate::services::pipeline::PipelineError::PlaceNotFound
+            );
+            let next_status = if is_not_found || new_attempts >= max_attempts {
+                "failed"
+            } else {
+                "queued"
+            };
+            let _ = sqlx::query(
+                r#"UPDATE content_jobs
+                   SET status = $1,
+                       locked_by = NULL,
+                       locked_at = NULL,
+                       last_error = $2,
+                       scheduled_for = CASE
+                           WHEN $1 = 'queued' THEN now() + interval '60 seconds'
+                           ELSE scheduled_for
+                       END,
+                       updated_at = now()
+                   WHERE id = $3"#,
+            )
+            .bind(next_status)
+            .bind(&err_msg)
+            .bind(&job_id)
+            .execute(state.pool())
+            .await;
+
+            if is_not_found {
+                api_json(
+                    StatusCode::NOT_FOUND,
+                    json!({
+                        "ok": false,
+                        "jobId": job_id,
+                        "status": next_status,
+                        "error": err_msg,
+                    }),
+                )
+            } else {
+                db_err_response()
+            }
+        }
+    }
 }
 
 async fn handle_internal_reminders_scan(req: Request) -> Response {

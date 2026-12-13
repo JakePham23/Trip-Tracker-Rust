@@ -573,6 +573,131 @@
     setTimeout(function () { window.print(); }, 60);
   };
 
+  window.ttSyncStopsFromServer = function (updatedStops) {
+    if (!Array.isArray(updatedStops) || !updatedStops.length) return;
+    if (__stopsCtx.stops.length === 0) loadStopsCtx();
+    var byId = {};
+    updatedStops.forEach(function (s) {
+      if (s && s.id) byId[s.id] = s;
+    });
+    __stopsCtx.stops = __stopsCtx.stops.map(function (existing) {
+      var next = byId[existing.id];
+      if (!next) return existing;
+      return Object.assign({}, existing, {
+        position: typeof next.position === 'number' ? next.position : existing.position,
+        startTime: next.startTime || existing.startTime,
+        durationMin: typeof next.durationMin === 'number' ? next.durationMin : existing.durationMin,
+        version: typeof next.version === 'number' ? next.version : existing.version
+      });
+    });
+  };
+
+  window.ttBuildChunkedGoogleMapsUrls = function (stops, travelMode) {
+    var mode = travelMode === 'walking' ? 'walking' : 'driving';
+    var points = (Array.isArray(stops) ? stops : []).map(function (s) {
+      var label = (s && s.name) ? String(s.name).trim() : 'Điểm dừng';
+      var query = '';
+      if (s && typeof s.lat === 'number' && typeof s.lng === 'number' && isFinite(s.lat) && isFinite(s.lng)) {
+        query = s.lat.toFixed(5) + ',' + s.lng.toFixed(5);
+      } else if (s && s.placeArea) {
+        query = (label + ' ' + s.placeArea).trim();
+      } else {
+        query = label;
+      }
+      return { label: label, query: query };
+    }).filter(function (p) { return p.query.length > 0; });
+
+    if (points.length < 2) return [];
+
+    var legs = [];
+    var start = 0;
+    var legIndex = 1;
+    while (start + 1 < points.length) {
+      var end = Math.min(start + 10, points.length - 1);
+      var origin = points[start];
+      var dest = points[end];
+      var waypoints = points.slice(start + 1, end);
+      var params = new URLSearchParams();
+      params.set('api', '1');
+      params.set('origin', origin.query);
+      params.set('destination', dest.query);
+      if (waypoints.length > 0) {
+        params.set('waypoints', waypoints.map(function (w) { return w.query; }).join('|'));
+      }
+      params.set('travelmode', mode);
+      legs.push({
+        legIndex: legIndex,
+        fromLabel: origin.label,
+        toLabel: dest.label,
+        stopCount: end - start + 1,
+        url: 'https://www.google.com/maps/dir/?' + params.toString()
+      });
+      legIndex += 1;
+      start = end;
+    }
+    return legs;
+  };
+
+  window.ttOpenDayMapsRoute = function (dayIndex) {
+    if (__stopsCtx.stops.length === 0) loadStopsCtx();
+    var dayStops = __stopsCtx.stops.filter(function (s) {
+      return String(s.dayIndex) === String(dayIndex);
+    });
+    var legs = window.ttBuildChunkedGoogleMapsUrls(dayStops, 'driving');
+    if (!legs.length) {
+      ttToast('Cần ít nhất 2 điểm dừng có vị trí để mở lộ trình Google Maps.', true);
+      return;
+    }
+    window.open(legs[0].url, '_blank', 'noopener,noreferrer');
+    if (legs.length > 1) {
+      ttToast('Ngày có nhiều điểm nên đã chia thành ' + legs.length + ' chặng Google Maps (đang mở chặng 1).');
+    }
+  };
+
+  window.ttExportTripIcs = async function () {
+    if (__stopsCtx.stops.length === 0) loadStopsCtx();
+    var tripId = __stopsCtx.tripId;
+    if (!tripId) {
+      var shareEl = document.getElementById('tt-share-modal');
+      tripId = shareEl ? (shareEl.getAttribute('data-trip-id') || '') : '';
+    }
+    if (!tripId) {
+      ttToast('Không xác định được chuyến đi để xuất lịch .ics.', true);
+      return;
+    }
+    var url = '/api/trips/' + encodeURIComponent(tripId) + '/export.ics';
+    try {
+      var sp = new URLSearchParams(window.location.search);
+      var token = sp.get('shareToken');
+      if (token) url += '?shareToken=' + encodeURIComponent(token);
+    } catch (_) {}
+
+    try {
+      var res = await fetch(url, { credentials: 'same-origin' });
+      if (!res.ok) {
+        var msg = 'Không thể xuất lịch .ics.';
+        try {
+          var errJson = await res.json();
+          if (errJson && errJson.error && errJson.error.message) msg = errJson.error.message;
+        } catch (_) {}
+        ttToast(msg, true);
+        return;
+      }
+      var blob = await res.blob();
+      var objUrl = URL.createObjectURL(blob);
+      var a = document.createElement('a');
+      a.href = objUrl;
+      a.download = 'trip-' + tripId + '.ics';
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(function () { URL.revokeObjectURL(objUrl); }, 1000);
+      ttToast('Đã tải xuống file lịch .ics');
+    } catch (_) {
+      ttToast('Lỗi kết nối khi xuất lịch .ics.', true);
+    }
+  };
+
   document.addEventListener('DOMContentLoaded', loadStopsCtx);
 })();
 

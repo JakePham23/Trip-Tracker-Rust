@@ -28,6 +28,7 @@
       <a class="tt-btn tt-btn-outline tt-btn-sm" href="/trips/{{ trip.id }}/edit">Chỉnh sửa</a>
       <button type="button" class="tt-btn tt-btn-outline tt-btn-sm" onclick="ttOpenNotifyModal()">Thông báo thành viên</button>
       {% endif %}
+      <button type="button" class="tt-btn tt-btn-outline tt-btn-sm" onclick="ttExportTripIcs()">Xuất lịch (.ics)</button>
       <button type="button" class="tt-btn tt-btn-primary tt-btn-sm" onclick="ttOpenShareModal('public')">Chia sẻ</button>
     </div>
   </div>
@@ -101,6 +102,9 @@
           <span class="tt-badge">{{ day.stop_count }} điểm</span>
           {% if !day.total_duration_text.is_empty() %}<span class="tt-badge">{{ day.total_duration_text }}</span>{% endif %}
           {% if day.total_cost > 0 %}<span class="tt-badge tt-badge-primary">{{ day.total_cost_formatted }}</span>{% endif %}
+          {% if day.stop_count >= 2 %}
+          <button type="button" class="tt-btn tt-btn-outline tt-btn-sm" onclick="ttOpenDayMapsRoute({{ day.day_index }})">Lộ trình Maps ↗</button>
+          {% endif %}
         </div>
       </div>
 
@@ -177,6 +181,7 @@
       <span class="tt-badge tt-badge-primary">{{ total_cost_formatted }}</span>
     </div>
     <div class="tt-row" style="gap:8px;">
+      <button type="button" class="tt-btn tt-btn-outline tt-btn-sm" onclick="ttExportTripIcs()">Xuất lịch (.ics)</button>
       <button type="button" class="tt-btn tt-btn-outline tt-btn-sm" onclick="ttExportTripCsv()">Xuất CSV (Excel)</button>
       <button type="button" class="tt-btn tt-btn-outline tt-btn-sm" onclick="ttPrintTripSheet()">In / Lưu PDF</button>
     </div>
