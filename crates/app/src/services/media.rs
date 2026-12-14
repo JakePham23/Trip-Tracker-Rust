@@ -59,7 +59,9 @@ fn is_avif_ftyp(buf: &[u8]) -> bool {
         return true;
     }
     buf[16..box_size]
-        .chunks_exact(4)
+        .as_chunks::<4>()
+        .0
+        .iter()
         .any(|brand| brand == b"avif" || brand == b"avis")
 }
 
