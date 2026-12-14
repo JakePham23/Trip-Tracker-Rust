@@ -41,15 +41,29 @@ jobs:
       - name: Run clippy
         run: cargo clippy -p run-original-web --no-deps --all-targets -- -D warnings
 
-      - name: Ensure libxml2 for embedded Postgres (Linux)
+      - name: Start disposable Postgres for integration tests
         if: runner.os == 'Linux'
         run: |
-          if ! ldconfig -p | grep -q 'libxml2\.so\.2'; then
-            sudo apt-get update -qq && sudo apt-get install -y -qq libxml2
-          fi
+          docker rm -f tt-ci-pg 2>/dev/null || true
+          docker run -d --name tt-ci-pg -p 127.0.0.1:55432:5432 \
+            -e POSTGRES_USER=postgres \
+            -e POSTGRES_PASSWORD=postgres \
+            -e POSTGRES_DB=triptracker_test \
+            postgres:16-alpine
+          for i in $(seq 1 30); do
+            if docker exec tt-ci-pg pg_isready -U postgres -d triptracker_test >/dev/null 2>&1; then
+              break
+            fi
+            sleep 1
+          done
+          echo "TEST_DATABASE_URL=postgres://postgres:postgres@127.0.0.1:55432/triptracker_test" >> "$GITHUB_ENV"
 
       - name: Run unit and integration tests
         run: cargo test --locked
+
+      - name: Stop disposable Postgres
+        if: always() && runner.os == 'Linux'
+        run: docker rm -f tt-ci-pg 2>/dev/null || true
 
       - name: Build release binary
         run: cargo build --release --locked --bin run-original-web
