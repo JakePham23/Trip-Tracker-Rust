@@ -41,7 +41,14 @@ jobs:
       - name: Run clippy
         run: cargo clippy -p run-original-web --no-deps --all-targets -- -D warnings
 
-      - name: Run unit tests
+      - name: Ensure libxml2 for embedded Postgres (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          if ! ldconfig -p | grep -q 'libxml2\.so\.2'; then
+            sudo apt-get update -qq && sudo apt-get install -y -qq libxml2
+          fi
+
+      - name: Run unit and integration tests
         run: cargo test --locked
 
       - name: Build release binary
