@@ -134,7 +134,6 @@ pub(crate) async fn load_recent_posts(state: &AppState, q: &str, limit: i64) -> 
     .await
 }
 
-
 pub(crate) async fn blog_detail_handler(headers: HeaderMap, Path(slug): Path<String>) -> Response {
     let state = get_state().await;
     let user = authenticate_request(&state, &headers).await;

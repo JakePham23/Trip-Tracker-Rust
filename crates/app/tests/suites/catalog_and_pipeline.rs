@@ -47,7 +47,8 @@ async fn test_content_pipeline_and_worker_process(h: &TestHarness) {
         )
         .await;
     assert_eq!(
-        diff_status, StatusCode::OK,
+        diff_status,
+        StatusCode::OK,
         "pipeline/diff failed ({diff_status}): {diff_body}"
     );
 
@@ -62,7 +63,8 @@ async fn test_content_pipeline_and_worker_process(h: &TestHarness) {
         )
         .await;
     assert_eq!(
-        app_status, StatusCode::OK,
+        app_status,
+        StatusCode::OK,
         "pipeline/approve failed ({app_status}): {app_body}"
     );
 

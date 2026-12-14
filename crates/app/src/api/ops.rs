@@ -1828,9 +1828,7 @@ async fn handle_notifications_stream(req: Request) -> Response {
     let target_channel = format!("user:{}", user.id);
     let updates = BroadcastStream::new(rx).filter_map(move |msg| {
         let target_channel = target_channel.clone();
-        async move {
-            crate::services::realtime::sse_event_from_broadcast(msg, &target_channel)
-        }
+        async move { crate::services::realtime::sse_event_from_broadcast(msg, &target_channel) }
     });
 
     let sse = Sse::new(initial.chain(updates)).keep_alive(
@@ -2387,9 +2385,7 @@ async fn handle_realtime_stream(req: Request) -> Response {
     });
     let updates = BroadcastStream::new(rx).filter_map(move |msg| {
         let target_channel = subscribe_channel.clone();
-        async move {
-            crate::services::realtime::sse_event_from_broadcast(msg, &target_channel)
-        }
+        async move { crate::services::realtime::sse_event_from_broadcast(msg, &target_channel) }
     });
 
     let sse = Sse::new(initial.chain(updates)).keep_alive(
@@ -3806,10 +3802,8 @@ async fn handle_internal_content_pipeline_process(req: Request) -> Response {
         }
         Err(err) => {
             let err_msg = err.to_string();
-            let is_not_found = matches!(
-                err,
-                crate::services::pipeline::PipelineError::PlaceNotFound
-            );
+            let is_not_found =
+                matches!(err, crate::services::pipeline::PipelineError::PlaceNotFound);
             let next_status = if is_not_found || new_attempts >= max_attempts {
                 "failed"
             } else {

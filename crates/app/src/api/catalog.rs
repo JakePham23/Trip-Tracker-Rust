@@ -3656,23 +3656,20 @@ async fn handle_place_pipeline_run(
     };
     let max_rounds = body["maxRounds"].as_i64().unwrap_or(2).clamp(1, 5) as i32;
 
-    let result = match crate::services::pipeline::execute_place_pipeline_run(
-        state.pool(),
-        id,
-        max_rounds,
-    )
-    .await
-    {
-        Ok(r) => r,
-        Err(crate::services::pipeline::PipelineError::PlaceNotFound) => {
-            return api_error(
-                StatusCode::NOT_FOUND,
-                "NOT_FOUND",
-                "Không tìm thấy địa điểm.",
-            );
-        }
-        Err(crate::services::pipeline::PipelineError::Database(e)) => return db_err(e),
-    };
+    let result =
+        match crate::services::pipeline::execute_place_pipeline_run(state.pool(), id, max_rounds)
+            .await
+        {
+            Ok(r) => r,
+            Err(crate::services::pipeline::PipelineError::PlaceNotFound) => {
+                return api_error(
+                    StatusCode::NOT_FOUND,
+                    "NOT_FOUND",
+                    "Không tìm thấy địa điểm.",
+                );
+            }
+            Err(crate::services::pipeline::PipelineError::Database(e)) => return db_err(e),
+        };
 
     attach_rl(
         api_json(
@@ -3801,7 +3798,8 @@ async fn handle_place_pipeline_diff(
             row.try_get::<i32, _>("version").unwrap_or(1),
             row.try_get::<String, _>("body_mdx").unwrap_or_default(),
             row.try_get::<Option<String>, _>("summary").unwrap_or(None),
-            row.try_get::<Option<String>, _>("hero_image_url").unwrap_or(None),
+            row.try_get::<Option<String>, _>("hero_image_url")
+                .unwrap_or(None),
             row.try_get::<Option<String>, _>("run_id").unwrap_or(None),
             row.try_get::<Option<String>, _>("published_body_mdx")
                 .unwrap_or(None),
@@ -3851,39 +3849,40 @@ async fn handle_place_pipeline_diff(
         Value::Null
     };
 
-    let (candidate_text, draft_json) = if let Some((staged_run_id, staged_updated_at, staged_draft)) = staged {
-        let draft_body = staged_draft.body_mdx.clone();
-        let draft_obj = json!({
-            "version": content_version,
-            "status": "staged",
-            "bodyMdx": staged_draft.body_mdx,
-            "summary": staged_draft.summary,
-            "heroImageUrl": hero,
-            "runId": staged_run_id,
-            "provider": staged_draft.provider,
-            "searchGapTerms": staged_draft.search_gap_terms,
-            "updatedAt": iso(staged_updated_at),
-        });
-        (draft_body, draft_obj)
-    } else {
-        let candidate = if content_status != "published" {
-            content_body_mdx.clone()
+    let (candidate_text, draft_json) =
+        if let Some((staged_run_id, staged_updated_at, staged_draft)) = staged {
+            let draft_body = staged_draft.body_mdx.clone();
+            let draft_obj = json!({
+                "version": content_version,
+                "status": "staged",
+                "bodyMdx": staged_draft.body_mdx,
+                "summary": staged_draft.summary,
+                "heroImageUrl": hero,
+                "runId": staged_run_id,
+                "provider": staged_draft.provider,
+                "searchGapTerms": staged_draft.search_gap_terms,
+                "updatedAt": iso(staged_updated_at),
+            });
+            (draft_body, draft_obj)
         } else {
-            String::new()
+            let candidate = if content_status != "published" {
+                content_body_mdx.clone()
+            } else {
+                String::new()
+            };
+            let draft_obj = json!({
+                "version": content_version,
+                "status": content_status,
+                "bodyMdx": candidate,
+                "summary": content_summary,
+                "heroImageUrl": hero,
+                "runId": content_run_id,
+                "provider": Value::Null,
+                "searchGapTerms": [],
+                "updatedAt": iso(content_updated_at),
+            });
+            (candidate, draft_obj)
         };
-        let draft_obj = json!({
-            "version": content_version,
-            "status": content_status,
-            "bodyMdx": candidate,
-            "summary": content_summary,
-            "heroImageUrl": hero,
-            "runId": content_run_id,
-            "provider": Value::Null,
-            "searchGapTerms": [],
-            "updatedAt": iso(content_updated_at),
-        });
-        (candidate, draft_obj)
-    };
 
     let diff_lines = crate::services::pipeline::compute_line_diff(baseline_text, &candidate_text);
 

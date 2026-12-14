@@ -270,7 +270,11 @@ impl WebPushClient {
         Ok(body)
     }
 
-    async fn send_single(&self, sub: &PushSubscriptionRow, payload_bytes: &[u8]) -> DeliveryOutcome {
+    async fn send_single(
+        &self,
+        sub: &PushSubscriptionRow,
+        payload_bytes: &[u8],
+    ) -> DeliveryOutcome {
         let is_safe = crate::shared::is_safe_web_push_endpoint(&sub.endpoint);
         if !is_safe {
             return DeliveryOutcome::SkippedUnsafe;
@@ -407,13 +411,12 @@ pub async fn deliver_to_user(
         return PushDeliveryReport::default();
     };
 
-    let rows = sqlx::query(
-        "SELECT id, endpoint, p256dh, auth FROM push_subscriptions WHERE user_id = $1",
-    )
-    .bind(user_id)
-    .fetch_all(pool)
-    .await
-    .unwrap_or_default();
+    let rows =
+        sqlx::query("SELECT id, endpoint, p256dh, auth FROM push_subscriptions WHERE user_id = $1")
+            .bind(user_id)
+            .fetch_all(pool)
+            .await
+            .unwrap_or_default();
 
     let subs: Vec<PushSubscriptionRow> = rows
         .into_iter()

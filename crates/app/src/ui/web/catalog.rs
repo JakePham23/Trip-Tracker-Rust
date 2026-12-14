@@ -10,8 +10,8 @@ use crate::state::{AppState, get_state};
 
 use super::community::{PostCard, load_recent_posts, post_card_from_row};
 use super::format::{
-    category_label, extract_json_strings, fact_key_label, place_image_url, place_thumb_url,
-    format_vnd, render_safe_markdown, safe_json_script, short_text, source_kind_label,
+    category_label, extract_json_strings, fact_key_label, format_vnd, place_image_url,
+    place_thumb_url, render_safe_markdown, safe_json_script, short_text, source_kind_label,
     trip_status_label, trip_visibility_label,
 };
 use super::trips::{TripCard, load_public_trips};
@@ -119,7 +119,6 @@ pub struct TagChip {
     pub post_count: i64,
 }
 
-
 #[derive(Template)]
 #[template(path = "web/home.html")]
 pub(crate) struct HomeTemplate {
@@ -216,7 +215,6 @@ pub(crate) struct PlaceReviewTemplate {
     place_id: String,
     place_name: String,
 }
-
 
 pub(crate) async fn load_regions(state: &AppState) -> Vec<RegionOption> {
     sqlx::query("SELECT id, name FROM regions ORDER BY name ASC LIMIT 100")

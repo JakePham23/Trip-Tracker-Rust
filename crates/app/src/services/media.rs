@@ -128,11 +128,7 @@ fn scan_isobmff_boxes(slice: &[u8], depth: usize, best: &mut Option<(u32, u32)>)
             }
             let width = u32::from_be_bytes([payload[4], payload[5], payload[6], payload[7]]);
             let height = u32::from_be_bytes([payload[8], payload[9], payload[10], payload[11]]);
-            if width == 0
-                || height == 0
-                || width > MAX_IMAGE_WIDTH
-                || height > MAX_IMAGE_HEIGHT
-            {
+            if width == 0 || height == 0 || width > MAX_IMAGE_WIDTH || height > MAX_IMAGE_HEIGHT {
                 return false;
             }
             let area = u64::from(width) * u64::from(height);
@@ -168,8 +164,7 @@ pub fn process_uploaded_image(buf: &[u8]) -> Result<ProcessedImage, MediaError> 
     let mime_type = detect_image_magic_mime(buf).ok_or(MediaError::UnsupportedFormat)?;
 
     if mime_type == "image/avif" {
-        let (width, height) =
-            parse_avif_ispe_dimensions(buf).ok_or(MediaError::InvalidImage)?;
+        let (width, height) = parse_avif_ispe_dimensions(buf).ok_or(MediaError::InvalidImage)?;
         return Ok(ProcessedImage {
             mime_type: "image/avif",
             ext: "avif",
@@ -211,14 +206,10 @@ pub fn process_uploaded_image(buf: &[u8]) -> Result<ProcessedImage, MediaError> 
 
     let mut thumb_bytes = Vec::new();
     let encode_res = match format {
-        ImageFormat::Jpeg => {
-            DynamicImage::ImageRgb8(thumb.to_rgb8())
-                .write_to(&mut Cursor::new(&mut thumb_bytes), ImageFormat::Jpeg)
-        }
+        ImageFormat::Jpeg => DynamicImage::ImageRgb8(thumb.to_rgb8())
+            .write_to(&mut Cursor::new(&mut thumb_bytes), ImageFormat::Jpeg),
         ImageFormat::Png => thumb.write_to(&mut Cursor::new(&mut thumb_bytes), ImageFormat::Png),
-        ImageFormat::WebP => {
-            thumb.write_to(&mut Cursor::new(&mut thumb_bytes), ImageFormat::WebP)
-        }
+        ImageFormat::WebP => thumb.write_to(&mut Cursor::new(&mut thumb_bytes), ImageFormat::WebP),
         ImageFormat::Gif => thumb.write_to(&mut Cursor::new(&mut thumb_bytes), ImageFormat::Gif),
         _ => return Err(MediaError::UnsupportedFormat),
     };
@@ -616,8 +607,7 @@ pub fn render_og_card_png(input: &OgCardInput) -> Result<Vec<u8>, String> {
     // Excerpt (up to 2 lines)
     if !excerpt_nfc.is_empty() {
         let excerpt_scale = PxScale::from(27.0);
-        let excerpt_lines =
-            wrap_text_lines(regular, excerpt_scale, &excerpt_nfc, content_max_w, 2);
+        let excerpt_lines = wrap_text_lines(regular, excerpt_scale, &excerpt_nfc, content_max_w, 2);
         let mut ex_y = (cursor_y + 18.0).max(368.0);
         for line in &excerpt_lines {
             if ex_y > 490.0 {
@@ -946,8 +936,10 @@ mod tests {
     #[test]
     fn normalizes_nfd_vietnamese_and_wraps_long_tokens() {
         // Decomposed NFD Vietnamese ("Đà Lạt" + combining accents)
-        let nfd_title = "Đa\u{0300} La\u{0323}t đe\u{0323}p tuye\u{0323}t vơ\u{0300}i SieuDaiKhongKhoangTrang".to_string()
-            + &"x".repeat(90);
+        let nfd_title =
+            "Đa\u{0300} La\u{0323}t đe\u{0323}p tuye\u{0323}t vơ\u{0300}i SieuDaiKhongKhoangTrang"
+                .to_string()
+                + &"x".repeat(90);
         let input = OgCardInput {
             title: nfd_title,
             excerpt: "Tra\u{0309}i nghie\u{0323}m mu\u{0300}a thu".to_string(),
@@ -971,7 +963,9 @@ mod tests {
             let slug = format!("test-og-evict-{i}");
             let _ = put_cached_og_card(slug, 1, vec![1, 2, 3, i as u8]);
         }
-        assert!(get_cached_og_card(&format!("test-og-evict-{}", OG_CACHE_CAPACITY + 4), 1).is_some());
+        assert!(
+            get_cached_og_card(&format!("test-og-evict-{}", OG_CACHE_CAPACITY + 4), 1).is_some()
+        );
         assert!(get_cached_og_card("test-og-evict-0", 1).is_none());
     }
 }

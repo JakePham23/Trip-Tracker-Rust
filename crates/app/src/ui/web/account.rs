@@ -51,7 +51,9 @@ pub(crate) fn sanitize_oauth_error(
     let code = code_raw.unwrap_or("").trim();
     let default_msg = match code {
         "OAUTH_NOT_CONFIGURED" => "Đăng nhập Google chưa được cấu hình trên máy chủ.",
-        "OAUTH_STATE_MISMATCH" => "Phiên đăng nhập Google đã hết hạn hoặc không hợp lệ. Vui lòng thử lại.",
+        "OAUTH_STATE_MISMATCH" => {
+            "Phiên đăng nhập Google đã hết hạn hoặc không hợp lệ. Vui lòng thử lại."
+        }
         "OAUTH_FAILED" => "Đăng nhập Google thất bại. Vui lòng thử lại.",
         "OAUTH_UNVERIFIED_LINK_BLOCKED" => {
             "Email Google chưa được xác minh hoặc không thể liên kết tự động."
@@ -98,7 +100,6 @@ pub struct DevMailItem {
     pub preview: String,
 }
 
-
 #[derive(Template)]
 #[template(path = "web/me.html")]
 pub(crate) struct MeTemplate {
@@ -123,7 +124,6 @@ pub(crate) struct ProfileTemplate {
     username: String,
     bio: String,
 }
-
 
 #[derive(Template)]
 #[template(path = "web/auth_login.html")]
@@ -241,7 +241,6 @@ pub(crate) struct NotFoundTemplate {
     pub is_authenticated: bool,
     pub user_display_name: String,
 }
-
 
 pub(crate) async fn me_handler(headers: HeaderMap) -> Response {
     let state = get_state().await;
@@ -387,7 +386,10 @@ pub(crate) async fn forgot_password_handler(headers: HeaderMap) -> Response {
     )
 }
 
-pub(crate) async fn reset_password_handler(headers: HeaderMap, Query(q): Query<TokenQuery>) -> Response {
+pub(crate) async fn reset_password_handler(
+    headers: HeaderMap,
+    Query(q): Query<TokenQuery>,
+) -> Response {
     let state = get_state().await;
     let user = authenticate_request(&state, &headers).await;
     let (is_authenticated, user_display_name) = auth_ctx(&user);
@@ -402,7 +404,10 @@ pub(crate) async fn reset_password_handler(headers: HeaderMap, Query(q): Query<T
     )
 }
 
-pub(crate) async fn magic_link_handler(headers: HeaderMap, Query(q): Query<TokenQuery>) -> Response {
+pub(crate) async fn magic_link_handler(
+    headers: HeaderMap,
+    Query(q): Query<TokenQuery>,
+) -> Response {
     let state = get_state().await;
     let user = authenticate_request(&state, &headers).await;
     let (is_authenticated, user_display_name) = auth_ctx(&user);
@@ -417,7 +422,10 @@ pub(crate) async fn magic_link_handler(headers: HeaderMap, Query(q): Query<Token
     )
 }
 
-pub(crate) async fn verify_email_handler(headers: HeaderMap, Query(q): Query<TokenQuery>) -> Response {
+pub(crate) async fn verify_email_handler(
+    headers: HeaderMap,
+    Query(q): Query<TokenQuery>,
+) -> Response {
     let state = get_state().await;
     let user = authenticate_request(&state, &headers).await;
     let (is_authenticated, user_display_name) = auth_ctx(&user);

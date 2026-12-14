@@ -606,21 +606,15 @@ pub async fn load_place_context(
     )
     .fetch_all(pool);
 
-    let (
-        region_res,
-        facts_res,
-        sources_res,
-        review_stats_res,
-        recent_reviews_res,
-        search_gaps_res,
-    ) = tokio::try_join!(
-        region_fut,
-        facts_fut,
-        sources_fut,
-        review_stats_fut,
-        recent_reviews_fut,
-        search_gaps_fut,
-    )?;
+    let (region_res, facts_res, sources_res, review_stats_res, recent_reviews_res, search_gaps_res) =
+        tokio::try_join!(
+            region_fut,
+            facts_fut,
+            sources_fut,
+            review_stats_fut,
+            recent_reviews_fut,
+            search_gaps_fut,
+        )?;
 
     let region = region_res.map(|r| RegionRecord {
         id: r.try_get("id").unwrap_or_default(),
@@ -875,15 +869,29 @@ pub fn build_deterministic_draft(ctx: &PlacePipelineContext) -> PipelineDraftOut
     }
     if let Some(region) = &ctx.region {
         let mut region_line = format!("Địa điểm thuộc khu vực **{}**", region.name.trim());
-        if let Some(merged) = region.merged_name.as_deref().map(str::trim).filter(|s| !s.is_empty())
+        if let Some(merged) = region
+            .merged_name
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
         {
             region_line.push_str(&format!(" ({merged})"));
         }
-        if let Some(aka) = region.aka.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+        if let Some(aka) = region
+            .aka
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        {
             region_line.push_str(&format!(", còn gọi là {aka}"));
         }
         region_line.push('.');
-        if let Some(note) = region.note.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+        if let Some(note) = region
+            .note
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        {
             region_line.push_str(&format!(" {note}"));
         }
         overview_parts.push(region_line);
@@ -916,12 +924,20 @@ pub fn build_deterministic_draft(ctx: &PlacePipelineContext) -> PipelineDraftOut
         practical_lines.push(format!("- **Thời điểm lý tưởng**: {best_time}"));
     }
     if place.duration_min > 0 {
-        practical_lines.push(format!("- **Thời lượng gợi ý**: {} phút", place.duration_min));
+        practical_lines.push(format!(
+            "- **Thời lượng gợi ý**: {} phút",
+            place.duration_min
+        ));
     }
     if !place.tags.is_empty() {
         practical_lines.push(format!("- **Thẻ nổi bật**: {}", place.tags.join(", ")));
     }
-    if let Some(note) = place.note.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+    if let Some(note) = place
+        .note
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
         practical_lines.push(format!("- **Lưu ý**: {note}"));
     }
     if !place.map_query.trim().is_empty() {
@@ -941,12 +957,20 @@ pub fn build_deterministic_draft(ctx: &PlacePipelineContext) -> PipelineDraftOut
             .map(|f| {
                 let val_str = format_fact_value(&f.value_json);
                 match f.confidence {
-                    Some(conf) => format!("- **{}**: {} (độ tin cậy {:.0}%)", f.key, val_str, conf * 100.0),
+                    Some(conf) => format!(
+                        "- **{}**: {} (độ tin cậy {:.0}%)",
+                        f.key,
+                        val_str,
+                        conf * 100.0
+                    ),
                     None => format!("- **{}**: {}", f.key, val_str),
                 }
             })
             .collect();
-        sections.push(format!("## Thông tin xác thực\n\n{}", fact_lines.join("\n")));
+        sections.push(format!(
+            "## Thông tin xác thực\n\n{}",
+            fact_lines.join("\n")
+        ));
     }
 
     if ctx.reviews.review_count > 0 {

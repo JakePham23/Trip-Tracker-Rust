@@ -112,9 +112,7 @@ impl TestHarness {
         origin: Option<&str>,
         body: Option<Value>,
     ) -> (StatusCode, HeaderMap, Vec<u8>) {
-        let mut builder = Request::builder()
-            .method(method)
-            .uri(path);
+        let mut builder = Request::builder().method(method).uri(path);
         if !ip.is_empty() {
             builder = builder.header("x-forwarded-for", ip);
         }
@@ -153,7 +151,10 @@ impl TestHarness {
         cookie: Option<&str>,
         body: Option<Value>,
     ) -> (StatusCode, HeaderMap, Value) {
-        let origin = if matches!(method, Method::POST | Method::PUT | Method::PATCH | Method::DELETE) {
+        let origin = if matches!(
+            method,
+            Method::POST | Method::PUT | Method::PATCH | Method::DELETE
+        ) {
             Some("http://localhost:3000")
         } else {
             None
@@ -164,13 +165,13 @@ impl TestHarness {
         let json = if bytes.is_empty() {
             Value::Null
         } else {
-            serde_json::from_slice(&bytes).unwrap_or_else(|_| {
-                Value::String(String::from_utf8_lossy(&bytes).into_owned())
-            })
+            serde_json::from_slice(&bytes)
+                .unwrap_or_else(|_| Value::String(String::from_utf8_lossy(&bytes).into_owned()))
         };
         (status, headers, json)
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub async fn request_raw(
         &self,
         is_admin: bool,
@@ -181,9 +182,7 @@ impl TestHarness {
         extra_headers: &[(&str, &str)],
         body: Option<Vec<u8>>,
     ) -> (StatusCode, HeaderMap, Vec<u8>) {
-        let mut builder = Request::builder()
-            .method(method)
-            .uri(path);
+        let mut builder = Request::builder().method(method).uri(path);
         if !ip.is_empty() {
             builder = builder.header("x-forwarded-for", ip);
         }
@@ -210,6 +209,7 @@ impl TestHarness {
         (status, headers, bytes.to_vec())
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub async fn request_web_raw(
         &self,
         method: Method,
@@ -254,9 +254,7 @@ impl TestHarness {
         extra_headers: &[(&str, &str)],
         body: Option<Value>,
     ) -> (StatusCode, HeaderMap, Vec<u8>) {
-        let mut builder = Request::builder()
-            .method(method)
-            .uri(path);
+        let mut builder = Request::builder().method(method).uri(path);
         if !ip.is_empty() {
             builder = builder.header("x-forwarded-for", ip);
         }
@@ -390,12 +388,8 @@ pub async fn fetch_seeded_place_id(pool: &sqlx::PgPool) -> String {
 }
 
 pub fn parse_json(bytes: &[u8]) -> Value {
-    serde_json::from_slice(bytes).unwrap_or_else(|e| {
-        panic!(
-            "invalid json ({e}): {}",
-            String::from_utf8_lossy(bytes)
-        )
-    })
+    serde_json::from_slice(bytes)
+        .unwrap_or_else(|e| panic!("invalid json ({e}): {}", String::from_utf8_lossy(bytes)))
 }
 
 pub fn extract_session_cookie(headers: &HeaderMap) -> Option<String> {

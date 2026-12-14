@@ -58,7 +58,9 @@ pub fn publish(state: &AppState, envelope: RealtimeEnvelope) {
 }
 
 /// Trims oversized `data.body` fields so serialized envelopes stay within Postgres NOTIFY's 8000B limit.
-pub fn encode_pg_notify_payload(mut envelope: RealtimeEnvelope) -> Result<String, serde_json::Error> {
+pub fn encode_pg_notify_payload(
+    mut envelope: RealtimeEnvelope,
+) -> Result<String, serde_json::Error> {
     let raw = serde_json::to_string(&envelope)?;
     if raw.len() <= MAX_PG_NOTIFY_BYTES {
         return Ok(raw);
@@ -77,11 +79,7 @@ pub fn encode_pg_notify_payload(mut envelope: RealtimeEnvelope) -> Result<String
         return Ok(trimmed_raw);
     }
 
-    let notif_id = envelope
-        .data
-        .get("id")
-        .cloned()
-        .unwrap_or(Value::Null);
+    let notif_id = envelope.data.get("id").cloned().unwrap_or(Value::Null);
     envelope.data = json!({
         "id": notif_id,
         "truncated": true,
@@ -222,10 +220,7 @@ mod tests {
 
     #[test]
     fn sse_event_from_broadcast_handles_lagged_resync() {
-        let ev = sse_event_from_broadcast(
-            Err(BroadcastStreamRecvError::Lagged(7)),
-            "trip:t1",
-        );
+        let ev = sse_event_from_broadcast(Err(BroadcastStreamRecvError::Lagged(7)), "trip:t1");
         assert!(ev.is_some());
     }
 

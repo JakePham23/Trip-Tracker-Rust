@@ -1,6 +1,6 @@
 use axum::http::{Method, StatusCode};
 
-use crate::common::{parse_json, TestHarness};
+use crate::common::{TestHarness, parse_json};
 
 pub async fn run(h: &TestHarness) {
     test_explore_endpoint_and_pagination(h).await;
@@ -10,7 +10,14 @@ pub async fn run(h: &TestHarness) {
 async fn test_explore_endpoint_and_pagination(h: &TestHarness) {
     let ip = h.next_ip();
     let (status, _, bytes) = h
-        .request_web(Method::GET, "/api/explore?sort=hot&limit=5", &ip, None, None, None)
+        .request_web(
+            Method::GET,
+            "/api/explore?sort=hot&limit=5",
+            &ip,
+            None,
+            None,
+            None,
+        )
         .await;
     assert_eq!(
         status,

@@ -1,7 +1,9 @@
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
-use chrono::{DateTime, Duration as ChronoDuration, LocalResult, NaiveDate, NaiveTime, TimeZone, Utc};
+use chrono::{
+    DateTime, Duration as ChronoDuration, LocalResult, NaiveDate, NaiveTime, TimeZone, Utc,
+};
 use chrono_tz::Tz;
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -375,7 +377,8 @@ pub async fn build_travel_matrix(
             .timeout(Duration::from_secs(2))
             .build()
             .unwrap_or_default();
-        if let Some((osrm_dur, osrm_dist)) = fetch_osrm_table_matrix(&client, &rounded, profile).await
+        if let Some((osrm_dur, osrm_dist)) =
+            fetch_osrm_table_matrix(&client, &rounded, profile).await
         {
             used_osrm = true;
             for i in 0..n {
@@ -513,12 +516,8 @@ pub fn optimize_day_stops(
 
     let original_order: Vec<usize> = (0..n).collect();
     if movable_slots.len() < 2 {
-        let (tot_dur, tot_dist) = route_totals_for_order(
-            &original_order,
-            geo_index_by_stop,
-            durations_s,
-            distances_m,
-        );
+        let (tot_dur, tot_dist) =
+            route_totals_for_order(&original_order, geo_index_by_stop, durations_s, distances_m);
         return OptimizedDayResult {
             ordered_stop_ids: stops.iter().map(|s| s.id.clone()).collect(),
             updated_start_times: stops
@@ -926,7 +925,9 @@ pub fn build_trip_ics(
             .map(str::trim)
             .filter(|s| !s.is_empty())
             .and_then(|s| NaiveDate::parse_from_str(s, "%Y-%m-%d").ok())
-            .or_else(|| base_date.and_then(|b| b.checked_add_signed(ChronoDuration::days(day_pos))));
+            .or_else(|| {
+                base_date.and_then(|b| b.checked_add_signed(ChronoDuration::days(day_pos)))
+            });
 
         let Some(resolved_date) = day_date else {
             continue;
@@ -940,10 +941,7 @@ pub fn build_trip_ics(
             .unwrap_or(&[]);
 
         for stop in stops_arr {
-            let stop_id = stop
-                .get("id")
-                .and_then(|v| v.as_str())
-                .unwrap_or("stop");
+            let stop_id = stop.get("id").and_then(|v| v.as_str()).unwrap_or("stop");
             let start_str = stop
                 .get("startTime")
                 .and_then(|v| v.as_str())
@@ -984,32 +982,32 @@ pub fn build_trip_ics(
             lines.push(format!("DTEND:{}", dt_end.format("%Y%m%dT%H%M%SZ")));
             lines.push(format!("SUMMARY:{}", escape_ical_text(summary)));
 
-            let location = stop
-                .get("place")
-                .and_then(|p| {
-                    p.get("mapQuery")
-                        .and_then(|v| v.as_str())
-                        .map(str::trim)
-                        .filter(|s| !s.is_empty())
-                        .or_else(|| {
-                            p.get("area")
-                                .and_then(|v| v.as_str())
-                                .map(str::trim)
-                                .filter(|s| !s.is_empty())
-                        })
-                });
+            let location = stop.get("place").and_then(|p| {
+                p.get("mapQuery")
+                    .and_then(|v| v.as_str())
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .or_else(|| {
+                        p.get("area")
+                            .and_then(|v| v.as_str())
+                            .map(str::trim)
+                            .filter(|s| !s.is_empty())
+                    })
+            });
             if let Some(loc) = location {
                 lines.push(format!("LOCATION:{}", escape_ical_text(loc)));
             }
 
-            let lat = stop
-                .get("lat")
-                .and_then(|v| v.as_f64())
-                .or_else(|| stop.get("place").and_then(|p| p.get("lat")).and_then(|v| v.as_f64()));
-            let lng = stop
-                .get("lng")
-                .and_then(|v| v.as_f64())
-                .or_else(|| stop.get("place").and_then(|p| p.get("lng")).and_then(|v| v.as_f64()));
+            let lat = stop.get("lat").and_then(|v| v.as_f64()).or_else(|| {
+                stop.get("place")
+                    .and_then(|p| p.get("lat"))
+                    .and_then(|v| v.as_f64())
+            });
+            let lng = stop.get("lng").and_then(|v| v.as_f64()).or_else(|| {
+                stop.get("place")
+                    .and_then(|p| p.get("lng"))
+                    .and_then(|v| v.as_f64())
+            });
             if let (Some(la), Some(ln)) = (lat, lng)
                 && la.is_finite()
                 && ln.is_finite()
@@ -1208,7 +1206,9 @@ mod tests {
         assert!(ics.contains("GEO:11.940419;108.458313\r\n"));
         let unfolded = ics.replace("\r\n ", "");
         assert!(unfolded.contains("SUMMARY:Ăn sáng Bánh Căn\\, Chả Ram\\; Gần Hồ Xuân Hương"));
-        assert!(unfolded.contains("DESCRIPTION:Ghi chú dòng 1\\nGhi chú dòng 2\\, có dấu phẩy\\; và dấu chấm phẩy"));
+        assert!(unfolded.contains(
+            "DESCRIPTION:Ghi chú dòng 1\\nGhi chú dòng 2\\, có dấu phẩy\\; và dấu chấm phẩy"
+        ));
 
         for line in ics.split("\r\n").filter(|l| !l.is_empty()) {
             assert!(
@@ -1253,8 +1253,12 @@ mod tests {
         assert_eq!(legs[1].to_label, legs[2].from_label);
 
         let redacted_legs = build_chunked_google_maps_urls(&stops, "walking", true);
-        assert!(redacted_legs
-            .iter()
-            .all(|l| !l.url.contains("10.82000%2C106.72000") && l.from_label != "Stop 12" && l.to_label != "Stop 12"));
+        assert!(
+            redacted_legs
+                .iter()
+                .all(|l| !l.url.contains("10.82000%2C106.72000")
+                    && l.from_label != "Stop 12"
+                    && l.to_label != "Stop 12")
+        );
     }
 }

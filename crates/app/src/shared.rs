@@ -100,8 +100,8 @@ fn split_non_alnum_spaces(normalized: &str) -> String {
 /// Normalizes Vietnamese text (NFC or NFD) for search indexing, converting
 /// non-alphanumeric punctuation to spaces for SQL `search_text` consistency.
 pub fn normalize_vietnamese_search(input: &str) -> String {
-    let base = domain_utils_rs::port::normalize_vietnamese_search(input.to_string())
-        .unwrap_or_default();
+    let base =
+        domain_utils_rs::port::normalize_vietnamese_search(input.to_string()).unwrap_or_default();
     split_non_alnum_spaces(&base)
 }
 
@@ -123,7 +123,12 @@ pub fn slugify_vi(input: &str, fallback: &str, max_len: Option<usize>) -> String
 }
 
 /// Builds normalized `search_text` for a place record.
-pub fn build_place_search_text(name: &str, area: &str, description: &str, tags: &[String]) -> String {
+pub fn build_place_search_text(
+    name: &str,
+    area: &str,
+    description: &str,
+    tags: &[String],
+) -> String {
     let raw = domain_utils_rs::port::build_place_search_text(json!({
         "name": name,
         "area": area,
@@ -159,8 +164,7 @@ pub fn shift_hhmm_time(hhmm: &str, delta_minutes: i32) -> String {
 /// Formats an integer VND amount as currency (e.g., `0` -> `"0 ₫"`, `-500` -> `"-500 ₫"`).
 /// Used by expense ledgers, split summaries, and API responses.
 pub fn format_vnd_currency(amount: i64) -> String {
-    domain_utils_rs::port::format_vnd(amount as f64)
-        .unwrap_or_else(|_| format!("{amount} ₫"))
+    domain_utils_rs::port::format_vnd(amount as f64).unwrap_or_else(|_| format!("{amount} ₫"))
 }
 
 /// Formats an integer VND amount for UI cards (`amount <= 0` -> `"Miễn phí"`).
@@ -188,8 +192,7 @@ pub fn format_day_date_full_vi(date_ymd: Option<&str>) -> Option<String> {
 
 /// Formats a duration in minutes using compact Vietnamese format (e.g. `"1g 30p"`).
 pub fn format_duration_compact_vi(minutes: f64) -> String {
-    domain_utils_rs::port::format_duration_compact_vi(minutes)
-        .unwrap_or_else(|_| "0p".to_string())
+    domain_utils_rs::port::format_duration_compact_vi(minutes).unwrap_or_else(|_| "0p".to_string())
 }
 
 // ─── proposals-rs ────────────────────────────────────────────────────────────
@@ -217,10 +220,8 @@ pub fn split_expense_equal(
     amount_vnd: i64,
     participant_user_ids: &[String],
 ) -> Result<Vec<(String, i32)>, String> {
-    let items = expenses_rs::port::split_expense_equal(
-        amount_vnd as f64,
-        participant_user_ids.to_vec(),
-    )?;
+    let items =
+        expenses_rs::port::split_expense_equal(amount_vnd as f64, participant_user_ids.to_vec())?;
     let mut out = Vec::with_capacity(items.len());
     for item in items {
         let uid = item
@@ -243,7 +244,11 @@ pub fn validate_custom_splits(amount_vnd: i64, splits: Value) -> Result<Value, S
 }
 
 /// Formats a settlement transfer summary in Vietnamese.
-pub fn format_transfer_vi(from_display_name: &str, to_display_name: &str, amount_vnd: i64) -> String {
+pub fn format_transfer_vi(
+    from_display_name: &str,
+    to_display_name: &str,
+    amount_vnd: i64,
+) -> String {
     expenses_rs::port::format_transfer_vi(json!({
         "fromDisplayName": from_display_name,
         "toDisplayName": to_display_name,
@@ -450,7 +455,8 @@ mod tests {
         });
         let raw_b64 = base64::engine::general_purpose::URL_SAFE_NO_PAD
             .encode(serde_json::to_vec(&legacy_payload).unwrap());
-        let decoded = decode_explore_cursor(&raw_b64, "newest").expect("should decode +07:00 cursor");
+        let decoded =
+            decode_explore_cursor(&raw_b64, "newest").expect("should decode +07:00 cursor");
         assert_eq!(decoded.id, "post_abc123");
         assert_eq!(decoded.published_at, "2026-05-01T03:00:00.000Z");
 
@@ -464,7 +470,8 @@ mod tests {
         });
         let hot_b64 = base64::engine::general_purpose::URL_SAFE_NO_PAD
             .encode(serde_json::to_vec(&hot_payload).unwrap());
-        let hot_decoded = decode_explore_cursor(&hot_b64, "hot").expect("should decode +00:00 hot cursor");
+        let hot_decoded =
+            decode_explore_cursor(&hot_b64, "hot").expect("should decode +00:00 hot cursor");
         assert_eq!(hot_decoded.hot_score, Some(42));
         assert_eq!(hot_decoded.published_at, "2026-05-01T10:00:00.000Z");
 
@@ -476,7 +483,10 @@ mod tests {
     #[test]
     fn remaining_crate_wrappers_smoke() {
         assert!(is_valid_time_zone("Asia/Ho_Chi_Minh"));
-        assert_eq!(normalize_time_zone(Some("Invalid/Zone")), "Asia/Ho_Chi_Minh");
+        assert_eq!(
+            normalize_time_zone(Some("Invalid/Zone")),
+            "Asia/Ho_Chi_Minh"
+        );
         assert_eq!(add_days_ymd("2026-05-01", 2).as_deref(), Some("2026-05-03"));
         assert!(zoned_local_to_utc("2026-05-01", "08:00", "Asia/Ho_Chi_Minh").is_some());
 
@@ -484,15 +494,23 @@ mod tests {
         assert!(!is_common_weak_password("a"));
         assert!(is_safe_avatar_url("/api/media/avatar.png"));
         assert!(is_system_tag_slug("an-uong"));
-        assert!(is_safe_web_push_endpoint("https://fcm.googleapis.com/fcm/send/abc"));
+        assert!(is_safe_web_push_endpoint(
+            "https://fcm.googleapis.com/fcm/send/abc"
+        ));
         assert!(!is_safe_web_push_endpoint("http://localhost:8080/push"));
 
         assert!(haversine_km(10.77, 106.70, 10.77, 106.70).abs() < 1e-6);
         assert!(haversine_m(10.77, 106.70, 10.78, 106.70) > 1000.0);
 
         let splits = split_expense_equal(100, &["u1".into(), "u2".into(), "u3".into()]).unwrap();
-        assert_eq!(splits, vec![("u1".into(), 34), ("u2".into(), 33), ("u3".into(), 33)]);
-        assert_eq!(format_transfer_vi("An", "Bình", 50_000), "An chuyển Bình 50.000 ₫");
+        assert_eq!(
+            splits,
+            vec![("u1".into(), 34), ("u2".into(), 33), ("u3".into(), 33)]
+        );
+        assert_eq!(
+            format_transfer_vi("An", "Bình", 50_000),
+            "An chuyển Bình 50.000 ₫"
+        );
 
         assert!(is_post_id("post_123"));
         assert!(is_trip_id("trip_123"));

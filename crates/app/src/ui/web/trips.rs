@@ -16,7 +16,9 @@ use super::format::{
     place_thumb_url, safe_json_script, stop_status_label, summarize_trip_days,
     transport_mode_label, trip_status_label, trip_visibility_label,
 };
-use super::{CompareQuery, SearchQuery, auth_ctx, not_found_response, render_html, render_private_html};
+use super::{
+    CompareQuery, SearchQuery, auth_ctx, not_found_response, render_html, render_private_html,
+};
 
 #[derive(Clone, Debug)]
 pub struct TripCard {
@@ -101,7 +103,6 @@ pub(crate) struct TripStats {
     pub budget_pct: u32,
     pub budget_over: bool,
 }
-
 
 #[derive(Template)]
 #[template(path = "web/trips.html")]
@@ -540,7 +541,11 @@ pub(crate) async fn load_public_trips(state: &AppState, q: &str, limit: i64) -> 
     .collect()
 }
 
-pub(crate) async fn load_trip_days(state: &AppState, trip_id: &str, hide_costs: bool) -> Vec<DaySection> {
+pub(crate) async fn load_trip_days(
+    state: &AppState,
+    trip_id: &str,
+    hide_costs: bool,
+) -> Vec<DaySection> {
     let day_rows = sqlx::query(
         "SELECT id, label, COALESCE(title, '') AS title, COALESCE(date::text, '') AS date FROM days WHERE trip_id = $1 ORDER BY position ASC",
     )
@@ -782,7 +787,10 @@ pub(crate) async fn trips_handler(headers: HeaderMap) -> Response {
     )
 }
 
-pub(crate) async fn trips_public_handler(headers: HeaderMap, Query(q): Query<SearchQuery>) -> Response {
+pub(crate) async fn trips_public_handler(
+    headers: HeaderMap,
+    Query(q): Query<SearchQuery>,
+) -> Response {
     let state = get_state().await;
     let user = authenticate_request(&state, &headers).await;
     let (is_authenticated, user_display_name) = auth_ctx(&user);
@@ -801,7 +809,10 @@ pub(crate) async fn trips_public_handler(headers: HeaderMap, Query(q): Query<Sea
     )
 }
 
-pub(crate) async fn trip_public_detail_handler(headers: HeaderMap, Path(id): Path<String>) -> Response {
+pub(crate) async fn trip_public_detail_handler(
+    headers: HeaderMap,
+    Path(id): Path<String>,
+) -> Response {
     let state = get_state().await;
     let user = authenticate_request(&state, &headers).await;
     let (is_authenticated, user_display_name) = auth_ctx(&user);
@@ -877,7 +888,6 @@ pub(crate) async fn trip_public_detail_handler(headers: HeaderMap, Path(id): Pat
         StatusCode::OK,
     )
 }
-
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -1078,7 +1088,10 @@ pub(crate) async fn load_compare_candidates(
     merged
 }
 
-pub(crate) async fn trips_compare_handler(headers: HeaderMap, Query(q): Query<CompareQuery>) -> Response {
+pub(crate) async fn trips_compare_handler(
+    headers: HeaderMap,
+    Query(q): Query<CompareQuery>,
+) -> Response {
     let state = get_state().await;
     let user = authenticate_request(&state, &headers).await;
     let (is_authenticated, user_display_name) = auth_ctx(&user);

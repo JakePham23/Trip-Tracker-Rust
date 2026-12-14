@@ -372,7 +372,9 @@ pub(crate) async fn run_reminders_scan_internal(
 
 /// Executes `reminders.scan` directly against PostgreSQL.
 async fn run_reminders_scan(state: Arc<AppState>) -> Result<(), String> {
-    run_reminders_scan_with_summary(state, true).await.map(|_| ())
+    run_reminders_scan_with_summary(state, true)
+        .await
+        .map(|_| ())
 }
 
 pub(crate) async fn run_reminders_scan_with_summary(
@@ -630,8 +632,7 @@ pub(crate) async fn run_reminders_scan_with_summary(
             // (a) Before-stop reminders
             if settings.before_stop_enabled {
                 for (day_idx, (day_id, _pos)) in trip_days.iter().enumerate() {
-                    let Some(day_ymd) =
-                        crate::shared::add_days_ymd(start_ymd, day_idx as i64)
+                    let Some(day_ymd) = crate::shared::add_days_ymd(start_ymd, day_idx as i64)
                     else {
                         continue;
                     };

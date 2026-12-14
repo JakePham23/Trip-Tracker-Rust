@@ -1,7 +1,7 @@
 use axum::http::{Method, StatusCode};
 use serde_json::json;
 
-use crate::common::{extract_session_cookie, generate_totp_code, parse_json, TestHarness};
+use crate::common::{TestHarness, extract_session_cookie, generate_totp_code, parse_json};
 
 pub async fn run(h: &TestHarness) {
     test_csrf_rejected_without_origin(h).await;
@@ -55,8 +55,8 @@ async fn test_register_verify_login_2fa_and_delete(h: &TestHarness) {
             .await;
         if mail_status == StatusCode::OK {
             let mail_json = parse_json(&mail_bytes);
-            if let Some(items) = mail_json["messages"].as_array() {
-                if let Some(token) = items.iter().find_map(|m| {
+            if let Some(items) = mail_json["messages"].as_array()
+                && let Some(token) = items.iter().find_map(|m| {
                     let body = m["text"].as_str().or_else(|| m["html"].as_str())?;
                     let marker = "token=";
                     let idx = body.find(marker)?;
@@ -66,24 +66,24 @@ async fn test_register_verify_login_2fa_and_delete(h: &TestHarness) {
                         .take_while(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '_')
                         .collect();
                     if tok.len() >= 16 { Some(tok) } else { None }
-                }) {
-                    let (v_status, _, v_bytes) = h
-                        .request_web(
-                            Method::POST,
-                            "/api/auth/verify-email",
-                            &ip,
-                            Some(&cookie),
-                            Some("http://localhost:3000"),
-                            Some(json!({ "token": token })),
-                        )
-                        .await;
-                    assert_eq!(
-                        v_status,
-                        StatusCode::OK,
-                        "verify-email failed: {}",
-                        String::from_utf8_lossy(&v_bytes)
-                    );
-                }
+                })
+            {
+                let (v_status, _, v_bytes) = h
+                    .request_web(
+                        Method::POST,
+                        "/api/auth/verify-email",
+                        &ip,
+                        Some(&cookie),
+                        Some("http://localhost:3000"),
+                        Some(json!({ "token": token })),
+                    )
+                    .await;
+                assert_eq!(
+                    v_status,
+                    StatusCode::OK,
+                    "verify-email failed: {}",
+                    String::from_utf8_lossy(&v_bytes)
+                );
             }
         }
         // Ensure verified in DB in case dev mail was disabled
@@ -206,7 +206,14 @@ async fn test_register_verify_login_2fa_and_delete(h: &TestHarness) {
 
     // Session should now be invalid
     let (after_status, _, after_bytes) = h
-        .request_web(Method::GET, "/api/auth/me", &ip2, Some(&cookie2), None, None)
+        .request_web(
+            Method::GET,
+            "/api/auth/me",
+            &ip2,
+            Some(&cookie2),
+            None,
+            None,
+        )
         .await;
     assert_eq!(after_status, StatusCode::OK);
     let after_json = parse_json(&after_bytes);

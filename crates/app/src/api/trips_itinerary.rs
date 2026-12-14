@@ -1729,14 +1729,13 @@ async fn handle_optimize_day_stops(
         }
     };
 
-    let locked_rows = sqlx::query(
-        "SELECT id, version FROM stops WHERE day_id = $1 AND trip_id = $2 FOR UPDATE",
-    )
-    .bind(&day_id)
-    .bind(&trip.id)
-    .fetch_all(&mut *tx)
-    .await
-    .unwrap_or_default();
+    let locked_rows =
+        sqlx::query("SELECT id, version FROM stops WHERE day_id = $1 AND trip_id = $2 FOR UPDATE")
+            .bind(&day_id)
+            .bind(&trip.id)
+            .fetch_all(&mut *tx)
+            .await
+            .unwrap_or_default();
 
     let mut current_versions: HashMap<String, i32> = HashMap::new();
     for r in &locked_rows {

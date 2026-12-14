@@ -76,29 +76,98 @@ struct EmbeddedAsset {
 }
 
 const EMBEDDED_ASSETS: &[EmbeddedAsset] = &[
-    EmbeddedAsset { url_path: "/vendor/leaflet/leaflet.js", bytes: LEAFLET_JS },
-    EmbeddedAsset { url_path: "/vendor/leaflet/leaflet.css", bytes: LEAFLET_CSS },
-    EmbeddedAsset { url_path: "/vendor/leaflet/images/marker-icon.png", bytes: LEAFLET_MARKER_ICON },
-    EmbeddedAsset { url_path: "/vendor/leaflet/images/marker-icon-2x.png", bytes: LEAFLET_MARKER_ICON_2X },
-    EmbeddedAsset { url_path: "/vendor/leaflet/images/marker-shadow.png", bytes: LEAFLET_MARKER_SHADOW },
-    EmbeddedAsset { url_path: "/vendor/leaflet/images/layers.png", bytes: LEAFLET_LAYERS },
-    EmbeddedAsset { url_path: "/vendor/leaflet/images/layers-2x.png", bytes: LEAFLET_LAYERS_2X },
-    EmbeddedAsset { url_path: "/vendor/gsap/gsap.min.js", bytes: GSAP_JS },
-    EmbeddedAsset { url_path: "/vendor/gsap/ScrollTrigger.min.js", bytes: GSAP_SCROLLTRIGGER_JS },
-    EmbeddedAsset { url_path: "/vendor/tt3d/ribbon-engine.min.js", bytes: TT3D_ENGINE_JS },
-    EmbeddedAsset { url_path: "/vendor/tt3d/showcase.js", bytes: TT3D_SHOWCASE_JS },
-    EmbeddedAsset { url_path: "/assets/css/tt-base.css", bytes: TT_BASE_CSS },
-    EmbeddedAsset { url_path: "/assets/js/tt-core.js", bytes: TT_CORE_JS },
-    EmbeddedAsset { url_path: "/assets/js/tt-maps.js", bytes: TT_MAPS_JS },
-    EmbeddedAsset { url_path: "/assets/js/tt-stop-modal.js", bytes: TT_STOP_MODAL_JS },
-    EmbeddedAsset { url_path: "/assets/fonts/be-vietnam-pro-400-vietnamese.woff2", bytes: FONT_BVP_400_VI },
-    EmbeddedAsset { url_path: "/assets/fonts/be-vietnam-pro-400-latin.woff2", bytes: FONT_BVP_400_LA },
-    EmbeddedAsset { url_path: "/assets/fonts/be-vietnam-pro-500-vietnamese.woff2", bytes: FONT_BVP_500_VI },
-    EmbeddedAsset { url_path: "/assets/fonts/be-vietnam-pro-500-latin.woff2", bytes: FONT_BVP_500_LA },
-    EmbeddedAsset { url_path: "/assets/fonts/be-vietnam-pro-600-vietnamese.woff2", bytes: FONT_BVP_600_VI },
-    EmbeddedAsset { url_path: "/assets/fonts/be-vietnam-pro-600-latin.woff2", bytes: FONT_BVP_600_LA },
-    EmbeddedAsset { url_path: "/assets/fonts/be-vietnam-pro-700-vietnamese.woff2", bytes: FONT_BVP_700_VI },
-    EmbeddedAsset { url_path: "/assets/fonts/be-vietnam-pro-700-latin.woff2", bytes: FONT_BVP_700_LA },
+    EmbeddedAsset {
+        url_path: "/vendor/leaflet/leaflet.js",
+        bytes: LEAFLET_JS,
+    },
+    EmbeddedAsset {
+        url_path: "/vendor/leaflet/leaflet.css",
+        bytes: LEAFLET_CSS,
+    },
+    EmbeddedAsset {
+        url_path: "/vendor/leaflet/images/marker-icon.png",
+        bytes: LEAFLET_MARKER_ICON,
+    },
+    EmbeddedAsset {
+        url_path: "/vendor/leaflet/images/marker-icon-2x.png",
+        bytes: LEAFLET_MARKER_ICON_2X,
+    },
+    EmbeddedAsset {
+        url_path: "/vendor/leaflet/images/marker-shadow.png",
+        bytes: LEAFLET_MARKER_SHADOW,
+    },
+    EmbeddedAsset {
+        url_path: "/vendor/leaflet/images/layers.png",
+        bytes: LEAFLET_LAYERS,
+    },
+    EmbeddedAsset {
+        url_path: "/vendor/leaflet/images/layers-2x.png",
+        bytes: LEAFLET_LAYERS_2X,
+    },
+    EmbeddedAsset {
+        url_path: "/vendor/gsap/gsap.min.js",
+        bytes: GSAP_JS,
+    },
+    EmbeddedAsset {
+        url_path: "/vendor/gsap/ScrollTrigger.min.js",
+        bytes: GSAP_SCROLLTRIGGER_JS,
+    },
+    EmbeddedAsset {
+        url_path: "/vendor/tt3d/ribbon-engine.min.js",
+        bytes: TT3D_ENGINE_JS,
+    },
+    EmbeddedAsset {
+        url_path: "/vendor/tt3d/showcase.js",
+        bytes: TT3D_SHOWCASE_JS,
+    },
+    EmbeddedAsset {
+        url_path: "/assets/css/tt-base.css",
+        bytes: TT_BASE_CSS,
+    },
+    EmbeddedAsset {
+        url_path: "/assets/js/tt-core.js",
+        bytes: TT_CORE_JS,
+    },
+    EmbeddedAsset {
+        url_path: "/assets/js/tt-maps.js",
+        bytes: TT_MAPS_JS,
+    },
+    EmbeddedAsset {
+        url_path: "/assets/js/tt-stop-modal.js",
+        bytes: TT_STOP_MODAL_JS,
+    },
+    EmbeddedAsset {
+        url_path: "/assets/fonts/be-vietnam-pro-400-vietnamese.woff2",
+        bytes: FONT_BVP_400_VI,
+    },
+    EmbeddedAsset {
+        url_path: "/assets/fonts/be-vietnam-pro-400-latin.woff2",
+        bytes: FONT_BVP_400_LA,
+    },
+    EmbeddedAsset {
+        url_path: "/assets/fonts/be-vietnam-pro-500-vietnamese.woff2",
+        bytes: FONT_BVP_500_VI,
+    },
+    EmbeddedAsset {
+        url_path: "/assets/fonts/be-vietnam-pro-500-latin.woff2",
+        bytes: FONT_BVP_500_LA,
+    },
+    EmbeddedAsset {
+        url_path: "/assets/fonts/be-vietnam-pro-600-vietnamese.woff2",
+        bytes: FONT_BVP_600_VI,
+    },
+    EmbeddedAsset {
+        url_path: "/assets/fonts/be-vietnam-pro-600-latin.woff2",
+        bytes: FONT_BVP_600_LA,
+    },
+    EmbeddedAsset {
+        url_path: "/assets/fonts/be-vietnam-pro-700-vietnamese.woff2",
+        bytes: FONT_BVP_700_VI,
+    },
+    EmbeddedAsset {
+        url_path: "/assets/fonts/be-vietnam-pro-700-latin.woff2",
+        bytes: FONT_BVP_700_LA,
+    },
 ];
 
 const EXTRA_PRECACHE_URLS: &[&str] = &[
@@ -182,7 +251,9 @@ fn is_safe_asset_filename(file: &str, ext: &str) -> bool {
 
 async fn read_runtime_asset(rel_dir: &str, file: &str) -> Option<Vec<u8>> {
     let candidates = [
-        Path::new(env!("CARGO_MANIFEST_DIR")).join(rel_dir).join(file),
+        Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join(rel_dir)
+            .join(file),
         Path::new("crates/app").join(rel_dir).join(file),
         Path::new(rel_dir).join(file),
     ];

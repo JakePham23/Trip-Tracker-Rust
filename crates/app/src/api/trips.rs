@@ -1827,7 +1827,11 @@ async fn handle_get_public_trip_og(req: Request, trip_id: &str) -> Response {
             .ok()
             .flatten()
             .unwrap_or_default();
-        let budget: i64 = r.try_get::<Option<i64>, _>("budget").ok().flatten().unwrap_or(0);
+        let budget: i64 = r
+            .try_get::<Option<i64>, _>("budget")
+            .ok()
+            .flatten()
+            .unwrap_or(0);
         let hide_costs: bool = r.try_get("hide_costs_in_share").unwrap_or(false);
         let day_count: i64 = r.try_get("day_count").unwrap_or(0);
         let updated_epoch: i32 = r
@@ -1935,7 +1939,8 @@ async fn handle_get_public_trip_og(req: Request, trip_id: &str) -> Response {
             let mut res = StatusCode::NOT_MODIFIED.into_response();
             apply_security_headers(res.headers_mut(), false);
             if let Ok(val) = HeaderValue::from_str(&etag) {
-                res.headers_mut().insert(HeaderName::from_static("etag"), val);
+                res.headers_mut()
+                    .insert(HeaderName::from_static("etag"), val);
             }
             res.headers_mut().insert(
                 HeaderName::from_static("cache-control"),
@@ -1965,7 +1970,8 @@ async fn handle_get_public_trip_og(req: Request, trip_id: &str) -> Response {
         HeaderValue::from_static("image/png"),
     );
     if let Ok(val) = HeaderValue::from_str(&etag) {
-        res.headers_mut().insert(HeaderName::from_static("etag"), val);
+        res.headers_mut()
+            .insert(HeaderName::from_static("etag"), val);
     }
     res.headers_mut().insert(
         HeaderName::from_static("cache-control"),
@@ -4867,9 +4873,7 @@ async fn handle_trip_export_ics(req: Request, trip_id: &str) -> Response {
             .flatten();
             if let Some(lr) = link_row {
                 has_valid_share_token = true;
-                link_hide_costs = lr
-                    .try_get("hide_costs")
-                    .unwrap_or(trip.hide_costs_in_share);
+                link_hide_costs = lr.try_get("hide_costs").unwrap_or(trip.hide_costs_in_share);
                 link_hide_lodging = lr
                     .try_get("hide_lodging")
                     .unwrap_or(trip.hide_lodging_in_share);
@@ -4917,20 +4921,18 @@ async fn handle_trip_export_ics(req: Request, trip_id: &str) -> Response {
         detail = redact_trip_for_share(detail, link_hide_costs, link_hide_lodging);
     }
 
-    let ics_body = match crate::services::routing::build_trip_ics(
-        &detail,
-        anchor_date.as_deref(),
-        Utc::now(),
-    ) {
-        Ok(s) => s,
-        Err(msg) => {
-            return with_rl_headers(
-                api_error(StatusCode::BAD_REQUEST, "VALIDATION_ERROR", msg),
-                120,
-                rl,
-            );
-        }
-    };
+    let ics_body =
+        match crate::services::routing::build_trip_ics(&detail, anchor_date.as_deref(), Utc::now())
+        {
+            Ok(s) => s,
+            Err(msg) => {
+                return with_rl_headers(
+                    api_error(StatusCode::BAD_REQUEST, "VALIDATION_ERROR", msg),
+                    120,
+                    rl,
+                );
+            }
+        };
 
     let slug = slugify_ascii_filename(&trip.name, &trip.id);
     let filename = format!("trip-{slug}.ics");

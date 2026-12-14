@@ -948,9 +948,8 @@ fn parse_expense_input(body: &Value) -> Result<ParsedExpenseInput, Response> {
                 "Danh sách thành viên chia đều không được trùng lặp.",
             ));
         }
-        crate::shared::split_expense_equal(amount_i32 as i64, &p_ids).map_err(|msg| {
-            api_error(StatusCode::BAD_REQUEST, "VALIDATION_ERROR", &msg)
-        })?
+        crate::shared::split_expense_equal(amount_i32 as i64, &p_ids)
+            .map_err(|msg| api_error(StatusCode::BAD_REQUEST, "VALIDATION_ERROR", &msg))?
     } else {
         let arr = body
             .get("splits")
@@ -2816,7 +2815,9 @@ async fn handle_photos_upload(
         let _ = fs::create_dir_all(p).await;
     }
     if fs::write(&full_path, &file_buf).await.is_err()
-        || fs::write(&thumb_path, &processed.thumb_bytes).await.is_err()
+        || fs::write(&thumb_path, &processed.thumb_bytes)
+            .await
+            .is_err()
     {
         let _ = fs::remove_file(&full_path).await;
         let _ = fs::remove_file(&thumb_path).await;
@@ -4944,26 +4945,32 @@ async fn handle_share_events(
     let initial = tokio_stream::once(Ok::<_, std::convert::Infallible>(
         axum::body::Bytes::from_static(b": connected\n\n"),
     ));
-    let updates = BroadcastStream::new(rx).filter_map(move |msg| {
-        match msg {
-            Ok(raw) => {
-                if let Ok(env) = serde_json::from_str::<crate::services::realtime::RealtimeEnvelope>(&raw) {
-                    if env.channel == "system:resync" {
-                        let payload = format!("event: resync\ndata: {}\n\n", env.data);
-                        return Some(Ok::<_, std::convert::Infallible>(axum::body::Bytes::from(payload)));
-                    }
-                    if env.channel == expected_channel {
-                        let id_line = env.id.map(|i| format!("id: {i}\n")).unwrap_or_default();
-                        let payload = format!("{id_line}event: {}\ndata: {}\n\n", env.event, env.data);
-                        return Some(Ok::<_, std::convert::Infallible>(axum::body::Bytes::from(payload)));
-                    }
+    let updates = BroadcastStream::new(rx).filter_map(move |msg| match msg {
+        Ok(raw) => {
+            if let Ok(env) =
+                serde_json::from_str::<crate::services::realtime::RealtimeEnvelope>(&raw)
+            {
+                if env.channel == "system:resync" {
+                    let payload = format!("event: resync\ndata: {}\n\n", env.data);
+                    return Some(Ok::<_, std::convert::Infallible>(axum::body::Bytes::from(
+                        payload,
+                    )));
                 }
-                None
+                if env.channel == expected_channel {
+                    let id_line = env.id.map(|i| format!("id: {i}\n")).unwrap_or_default();
+                    let payload = format!("{id_line}event: {}\ndata: {}\n\n", env.event, env.data);
+                    return Some(Ok::<_, std::convert::Infallible>(axum::body::Bytes::from(
+                        payload,
+                    )));
+                }
             }
-            Err(tokio_stream::wrappers::errors::BroadcastStreamRecvError::Lagged(skipped)) => {
-                let payload = format!("event: resync\ndata: {{\"skipped\":{skipped}}}\n\n");
-                Some(Ok::<_, std::convert::Infallible>(axum::body::Bytes::from(payload)))
-            }
+            None
+        }
+        Err(tokio_stream::wrappers::errors::BroadcastStreamRecvError::Lagged(skipped)) => {
+            let payload = format!("event: resync\ndata: {{\"skipped\":{skipped}}}\n\n");
+            Some(Ok::<_, std::convert::Infallible>(axum::body::Bytes::from(
+                payload,
+            )))
         }
     });
 

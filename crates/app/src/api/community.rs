@@ -2419,7 +2419,8 @@ async fn handle_post_og(params: HashMap<String, String>, req: Request) -> Respon
             let mut res = StatusCode::NOT_MODIFIED.into_response();
             apply_security_headers(res.headers_mut(), false);
             if let Ok(val) = HeaderValue::from_str(&etag) {
-                res.headers_mut().insert(HeaderName::from_static("etag"), val);
+                res.headers_mut()
+                    .insert(HeaderName::from_static("etag"), val);
             }
             res.headers_mut().insert(
                 HeaderName::from_static("cache-control"),
@@ -2500,7 +2501,8 @@ async fn handle_post_og(params: HashMap<String, String>, req: Request) -> Respon
         HeaderValue::from_static("image/png"),
     );
     if let Ok(val) = HeaderValue::from_str(&etag) {
-        res.headers_mut().insert(HeaderName::from_static("etag"), val);
+        res.headers_mut()
+            .insert(HeaderName::from_static("etag"), val);
     }
     res.headers_mut().insert(
         HeaderName::from_static("cache-control"),

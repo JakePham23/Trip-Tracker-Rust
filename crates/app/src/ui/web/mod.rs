@@ -102,8 +102,14 @@ where
             "/assets/js/widgets/{file}",
             get(assets::asset_widget_js_handler),
         )
-        .route("/vendor/qrcode.min.js", get(assets::qrcode_vendor_js_handler))
-        .route("/vendor/leaflet/leaflet.js", get(assets::leaflet_js_handler))
+        .route(
+            "/vendor/qrcode.min.js",
+            get(assets::qrcode_vendor_js_handler),
+        )
+        .route(
+            "/vendor/leaflet/leaflet.js",
+            get(assets::leaflet_js_handler),
+        )
         .route(
             "/vendor/leaflet/leaflet.css",
             get(assets::leaflet_css_handler),
@@ -133,10 +139,7 @@ where
         .route("/library/{id}/review", get(catalog::place_review_handler))
         .route("/trips", get(trips::trips_handler))
         .route("/trips/public", get(trips::trips_public_handler))
-        .route(
-            "/trips/public/{id}",
-            get(trips::trip_public_detail_handler),
-        )
+        .route("/trips/public/{id}", get(trips::trip_public_detail_handler))
         .route("/trips/compare", get(trips::trips_compare_handler))
         .route("/trips/{id}", get(trips::trip_detail_handler))
         .route("/trips/{id}/edit", get(trips::trip_edit_handler))
@@ -170,7 +173,10 @@ where
         .route("/admin-portal", get(account::admin_portal_handler))
         .route("/dev/mail", get(account::dev_mail_handler))
         .route("/manifest.webmanifest", get(assets::manifest_handler))
-        .route("/assets-manifest.json", get(assets::assets_manifest_handler))
+        .route(
+            "/assets-manifest.json",
+            get(assets::assets_manifest_handler),
+        )
         .nest_service(
             "/seed-images",
             ServeDir::new(public_dir.join("seed-images")),
@@ -213,8 +219,12 @@ pub async fn handle_ui(req: Request) -> Response {
 #[cfg(test)]
 mod tests {
     use super::account::{sanitize_next_path, sanitize_oauth_error};
-    use super::assets::{TT_BASE_CSS, TT_CORE_JS, TT_MAPS_JS, TT_STOP_MODAL_JS, TT3D_ENGINE_JS, TT3D_SHOWCASE_JS};
-    use super::format::{format_vnd, transport_mode_label, trip_status_label, trip_visibility_label};
+    use super::assets::{
+        TT_BASE_CSS, TT_CORE_JS, TT_MAPS_JS, TT_STOP_MODAL_JS, TT3D_ENGINE_JS, TT3D_SHOWCASE_JS,
+    };
+    use super::format::{
+        format_vnd, transport_mode_label, trip_status_label, trip_visibility_label,
+    };
     use super::trips::{
         build_trip_editor_json, parse_curated_compare_fallback, trip_member_role_meta,
     };

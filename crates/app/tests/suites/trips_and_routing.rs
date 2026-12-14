@@ -36,11 +36,13 @@ async fn test_trips_itinerary_extras_and_pwa(h: &TestHarness) {
         )
         .await;
 
-    sqlx::query("UPDATE users SET email_verified_at = COALESCE(email_verified_at, NOW()) WHERE id = $1")
-        .bind(&user_id)
-        .execute(h.pool())
-        .await
-        .expect("verify email");
+    sqlx::query(
+        "UPDATE users SET email_verified_at = COALESCE(email_verified_at, NOW()) WHERE id = $1",
+    )
+    .bind(&user_id)
+    .execute(h.pool())
+    .await
+    .expect("verify email");
 
     // 1. Create public trip without startDate (nullable start_date)
     let (c_status, _, c_body) = h
@@ -113,7 +115,10 @@ async fn test_trips_itinerary_extras_and_pwa(h: &TestHarness) {
         )
         .await;
     assert_eq!(s1_status, StatusCode::CREATED, "create stop 1: {s1_body}");
-    let stop1_id = s1_body["stop"]["id"].as_str().expect("stop1.id").to_string();
+    let stop1_id = s1_body["stop"]["id"]
+        .as_str()
+        .expect("stop1.id")
+        .to_string();
     let stop1_ver = s1_body["stop"]["version"].as_i64().unwrap_or(1);
 
     let (s2_status, _, s2_body) = h
@@ -147,7 +152,11 @@ async fn test_trips_itinerary_extras_and_pwa(h: &TestHarness) {
             })),
         )
         .await;
-    assert_eq!(conf_status, StatusCode::CONFLICT, "expected 409: {conf_body}");
+    assert_eq!(
+        conf_status,
+        StatusCode::CONFLICT,
+        "expected 409: {conf_body}"
+    );
 
     // 4. Optimize day stops
     let (opt_status, _, opt_body) = h
@@ -325,7 +334,10 @@ async fn test_trips_itinerary_extras_and_pwa(h: &TestHarness) {
         .get("cache-control")
         .and_then(|v| v.to_str().ok())
         .unwrap_or("");
-    assert!(sw_cc.contains("no-cache"), "expected no-cache on sw.js, got {sw_cc}");
+    assert!(
+        sw_cc.contains("no-cache"),
+        "expected no-cache on sw.js, got {sw_cc}"
+    );
     assert!(!sw_bytes.is_empty());
 
     let (og_status, og_headers, og_bytes) = h
@@ -349,8 +361,14 @@ async fn test_trips_itinerary_extras_and_pwa(h: &TestHarness) {
         .get("content-type")
         .and_then(|v| v.to_str().ok())
         .unwrap_or("");
-    assert!(og_ct.contains("image/png"), "expected image/png, got {og_ct}");
-    assert!(og_bytes.starts_with(&[0x89, 0x50, 0x4E, 0x47]), "valid PNG magic bytes");
+    assert!(
+        og_ct.contains("image/png"),
+        "expected image/png, got {og_ct}"
+    );
+    assert!(
+        og_bytes.starts_with(&[0x89, 0x50, 0x4E, 0x47]),
+        "valid PNG magic bytes"
+    );
 }
 
 pub async fn run(h: &TestHarness) {
