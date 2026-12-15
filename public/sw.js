@@ -2,7 +2,7 @@
 /* Trip Tracker Service Worker — Offline Shell, Cache Safety & Web Push (SPEC-005) */
 
 const SHELL_PREFIX = 'tt-shell-';
-const PUBLIC_RUNTIME_CACHE = 'tt-public-runtime-v1';
+const PUBLIC_RUNTIME_CACHE = 'tt-public-runtime-v2';
 const PRIVATE_RUNTIME_CACHE = 'tt-private-runtime-v1';
 const MAX_PRIVATE_MEDIA_ITEMS = 150;
 const PUBLIC_SHELL_PAGES = ['/', '/explore', '/library', '/trips/public'];
@@ -183,7 +183,27 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Static vendor, embedded assets, seed images, and icons: CacheFirst
+  // Static vendor, embedded assets, seed images, and icons:
+  // Unversioned /assets/css/ or /assets/js/ use NetworkFirst to avoid stale layout after deploy;
+  // versioned (?v=...) assets, vendor, seed-images, and icons use CacheFirst.
+  if (
+    (url.pathname.startsWith('/assets/css/') || url.pathname.startsWith('/assets/js/')) &&
+    !url.searchParams.has('v')
+  ) {
+    event.respondWith(
+      fetch(request)
+        .then((response) => {
+          if (isPublicCacheable(response)) {
+            const copy = response.clone();
+            caches.open(PUBLIC_RUNTIME_CACHE).then((cache) => cache.put(request, copy));
+          }
+          return response;
+        })
+        .catch(() => caches.match(request))
+    );
+    return;
+  }
+
   if (
     url.pathname.startsWith('/vendor/') ||
     url.pathname.startsWith('/assets/') ||

@@ -124,7 +124,7 @@
         <h2 class="tt-h3 tt-clamp-2 tt-trip-card-title">
           <a href="/trips/{{ t.id }}">{{ t.name }}</a>
         </h2>
-        <div class="tt-trip-meta-line tt-muted tt-clamp-1 tt-tabular">
+        <div class="tt-trip-meta-line tt-muted tt-tabular">
           <span>Xuất phát: {{ t.departure }}</span>
           {% if !t.start_date.is_empty() %}
             <span>Khởi hành: {{ t.start_date }}</span>

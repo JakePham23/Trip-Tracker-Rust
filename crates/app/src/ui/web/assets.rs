@@ -187,7 +187,7 @@ const EXTRA_PRECACHE_URLS: &[&str] = &[
 
 static ASSETS_VERSION: OnceLock<String> = OnceLock::new();
 
-fn assets_manifest_version() -> &'static str {
+pub(crate) fn assets_manifest_version() -> &'static str {
     ASSETS_VERSION
         .get_or_init(|| {
             let mut hasher = Sha256::new();

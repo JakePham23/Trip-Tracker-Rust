@@ -24,7 +24,7 @@
       } catch (_) {}
     })();
   </script>
-  <link rel="stylesheet" href="/assets/css/tt-base.css">
+  <link rel="stylesheet" href="/assets/css/tt-base.css?v={{ crate::ui::web::assets::assets_manifest_version() }}">
   {% block head %}{% endblock %}
 </head>
 <body>
@@ -110,9 +110,9 @@
   <script src="/vendor/leaflet/leaflet.js"></script>
   <script src="/vendor/gsap/gsap.min.js"></script>
   <script src="/vendor/gsap/ScrollTrigger.min.js"></script>
-  <script src="/assets/js/tt-core.js"></script>
-  <script src="/assets/js/tt-maps.js"></script>
-  <script src="/assets/js/tt-stop-modal.js"></script>
+  <script src="/assets/js/tt-core.js?v={{ crate::ui::web::assets::assets_manifest_version() }}"></script>
+  <script src="/assets/js/tt-maps.js?v={{ crate::ui::web::assets::assets_manifest_version() }}"></script>
+  <script src="/assets/js/tt-stop-modal.js?v={{ crate::ui::web::assets::assets_manifest_version() }}"></script>
   {% block scripts %}{% endblock %}
 </body>
 </html>
