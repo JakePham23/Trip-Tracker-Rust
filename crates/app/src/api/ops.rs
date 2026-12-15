@@ -1912,12 +1912,59 @@ async fn handle_notifications_test(req: Request) -> Response {
     )
     .await;
 
+    let system_notify_email = crate::mail::system_notify_email();
+    let mut email_delivery = if crate::mail::system_email_notify_enabled() {
+        crate::mail::configured_mail_driver()
+    } else {
+        "disabled"
+    };
+    let mut email_sent_count = 0_usize;
+
+    if crate::mail::system_email_notify_enabled() {
+        let action_url = format!("{}/trips", state.config.web_app_url.trim_end_matches('/'));
+        let (email_subject, email_text, email_html) =
+            crate::mail::build_system_notify_email("test", title, body, &action_url);
+        let mut recipients = vec![system_notify_email.clone()];
+        let user_email_trimmed = user.email.trim();
+        if crate::mail::is_valid_email_addr(user_email_trimmed)
+            && !user_email_trimmed.eq_ignore_ascii_case(&system_notify_email)
+        {
+            recipients.push(user_email_trimmed.to_string());
+        }
+        for recipient in recipients {
+            match crate::mail::send_email(
+                &state,
+                &recipient,
+                &email_subject,
+                &email_text,
+                &email_html,
+            )
+            .await
+            {
+                Ok(delivery) => {
+                    email_delivery = delivery.as_str();
+                    email_sent_count += 1;
+                }
+                Err(err) => {
+                    tracing::warn!(
+                        recipient = %recipient,
+                        error = %err,
+                        "failed to send test notification email"
+                    );
+                }
+            }
+        }
+    }
+
     attach_rl(
         api_json(
             StatusCode::CREATED,
             json!({
                 "notification": dto,
                 "pushDelivered": push_report.delivered,
+                "emailDelivery": email_delivery,
+                "emailSentCount": email_sent_count,
+                "systemNotifyEmail": system_notify_email,
             }),
         ),
         600,

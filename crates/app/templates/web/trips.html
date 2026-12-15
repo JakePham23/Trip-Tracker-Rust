@@ -1,113 +1,374 @@
 {% extends "web/base.html" %}
 {% block title %}Chuyến đi của tôi — TripTracker{% endblock %}
 {% block content %}
-<div class="tt-between" style="margin-bottom:16px;">
-  <div>
-    <h1 class="tt-h1">Chuyến đi của tôi</h1>
-    <p class="tt-muted" style="margin:0;">Quản lý lịch trình cá nhân và các chuyến đi cùng nhóm.</p>
+<section class="tt-trips-ios-header">
+  <div class="tt-trips-ios-title-row">
+    <div>
+      <div class="tt-trips-eyebrow">Lịch trình cá nhân &amp; nhóm</div>
+      <h1 class="tt-h1 tt-trips-large-title">Chuyến đi của tôi</h1>
+    </div>
+    <div class="tt-trips-header-actions">
+      <a class="tt-btn tt-btn-outline tt-btn-sm" href="/trips/public">Cộng đồng</a>
+      {% if is_authenticated %}
+        <button type="button" class="tt-btn tt-btn-primary tt-btn-sm" onclick="openNewTripSheet()">+ Tạo mới</button>
+      {% else %}
+        <a class="tt-btn tt-btn-primary tt-btn-sm" href="/login?next=/trips">Đăng nhập</a>
+      {% endif %}
+    </div>
   </div>
-  {% if is_authenticated %}
-    <button type="button" class="tt-btn tt-btn-primary" onclick="document.getElementById('new-trip-box').style.display='block'">+ Tạo chuyến đi mới</button>
-  {% else %}
-    <a class="tt-btn tt-btn-primary" href="/login?next=/trips">Đăng nhập để tạo chuyến đi</a>
-  {% endif %}
-</div>
 
-{% if is_authenticated %}
-<section id="new-trip-box" class="tt-card" style="display:none;margin-bottom:20px;">
-  <h2 class="tt-h2">Tạo chuyến đi mới</h2>
-  <form onsubmit="return createTrip(event)">
-    <div class="tt-grid-2">
-      <div class="tt-field">
-        <label class="tt-label" for="trip-name">Tên chuyến đi</label>
-        <input class="tt-input" id="trip-name" required placeholder="VD: Đà Lạt 3 ngày 2 đêm">
-      </div>
-      <div class="tt-field">
-        <label class="tt-label" for="trip-departure">Điểm xuất phát</label>
-        <input class="tt-input" id="trip-departure" value="TP.HCM">
-      </div>
-      <div class="tt-field">
-        <label class="tt-label" for="trip-start">Ngày bắt đầu</label>
-        <input class="tt-input" id="trip-start" type="date" value="2026-06-01">
-      </div>
-      <div class="tt-field">
-        <label class="tt-label" for="trip-visibility">Chế độ hiển thị</label>
-        <select class="tt-select" id="trip-visibility">
-          <option value="private">Riêng tư</option>
-          <option value="public">Công khai</option>
-        </select>
-      </div>
+  {% if is_authenticated && !trips.is_empty() %}
+  <div class="tt-trips-kpi-strip tt-tabular" aria-label="Tổng quan chuyến đi">
+    <div class="tt-trips-kpi-item">
+      <span class="tt-trips-kpi-val">{{ total_trips }}</span>
+      <span class="tt-trips-kpi-lbl">Tổng chuyến</span>
     </div>
-    <div class="tt-row">
-      <button class="tt-btn tt-btn-primary" type="submit">Lưu chuyến đi</button>
-      <button class="tt-btn tt-btn-outline" type="button" onclick="document.getElementById('new-trip-box').style.display='none'">Hủy</button>
+    <div class="tt-trips-kpi-item">
+      <span class="tt-trips-kpi-val">{{ ongoing_count }}</span>
+      <span class="tt-trips-kpi-lbl">Đang đi</span>
     </div>
-  </form>
+    <div class="tt-trips-kpi-item">
+      <span class="tt-trips-kpi-val">{{ planning_count }}</span>
+      <span class="tt-trips-kpi-lbl">Lên kế hoạch</span>
+    </div>
+    <div class="tt-trips-kpi-item">
+      <span class="tt-trips-kpi-val">{{ total_stops }}</span>
+      <span class="tt-trips-kpi-lbl">Điểm dừng</span>
+    </div>
+  </div>
+  {% endif %}
 </section>
-{% endif %}
 
 {% if !is_authenticated %}
-  <div class="tt-card">
+  <div class="tt-card tt-trips-empty-card">
+    <div class="tt-trips-empty-icon" aria-hidden="true">🧭</div>
     <h2 class="tt-h2">Bạn chưa đăng nhập</h2>
-    <p class="tt-muted">Đăng nhập để xem và đồng bộ lịch trình của bạn, hoặc khám phá các chuyến đi cộng đồng đang mở.</p>
-    <div class="tt-row">
-      <a class="tt-btn tt-btn-primary" href="/login?next=/trips">Đăng nhập</a>
-      <a class="tt-btn tt-btn-outline" href="/trips/public">Xem chuyến đi cộng đồng</a>
+    <p class="tt-muted">Đăng nhập để quản lý lịch trình trên iPhone, đồng bộ điểm dừng và nhận thông báo nhắc lịch qua hệ thống.</p>
+    <div class="tt-row" style="justify-content:center;width:100%;">
+      <a class="tt-btn tt-btn-primary" style="flex:1;max-width:220px;" href="/login?next=/trips">Đăng nhập</a>
+      <a class="tt-btn tt-btn-outline" style="flex:1;max-width:220px;" href="/trips/public">Khám phá mẫu</a>
     </div>
   </div>
 {% else if trips.is_empty() %}
-  <div class="tt-card">
+  <div class="tt-card tt-trips-empty-card">
+    <div class="tt-trips-empty-icon" aria-hidden="true">✈️</div>
     <h2 class="tt-h2">Chưa có chuyến đi nào</h2>
-    <p class="tt-muted">Nhấn "+ Tạo chuyến đi mới" hoặc sao chép một lịch trình mẫu từ cộng đồng.</p>
-    <a class="tt-btn tt-btn-outline" href="/trips/public">Khám phá chuyến đi cộng đồng</a>
+    <p class="tt-muted">Bắt đầu hành trình đầu tiên hoặc sao chép một lịch trình mẫu từ cộng đồng TripTracker.</p>
+    <div class="tt-row" style="justify-content:center;width:100%;">
+      <button type="button" class="tt-btn tt-btn-primary" style="flex:1;max-width:220px;" onclick="openNewTripSheet()">+ Tạo chuyến đi mới</button>
+      <a class="tt-btn tt-btn-outline" style="flex:1;max-width:220px;" href="/trips/public">Xem mẫu cộng đồng</a>
+    </div>
   </div>
 {% else %}
-  <div class="tt-grid">
+  <div class="tt-trips-controls">
+    <div class="tt-trips-search-wrap">
+      <svg class="tt-trips-search-ico" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+      <input
+        type="search"
+        id="trips-search-input"
+        class="tt-trips-search-input"
+        placeholder="Tìm tên chuyến đi hoặc điểm xuất phát..."
+        aria-label="Tìm kiếm chuyến đi"
+        oninput="filterTrips()"
+      >
+      <button type="button" id="trips-search-clear" class="tt-trips-search-clear" onclick="clearTripSearch()" aria-label="Xóa từ khóa" style="display:none;">✕</button>
+    </div>
+
+    <div class="tt-seg-scroll" role="group" aria-label="Lọc theo trạng thái">
+      <button type="button" class="tt-seg-pill is-active" data-filter="all" aria-pressed="true" onclick="setTripFilter('all', this)">
+        Tất cả <span class="tt-seg-count">{{ total_trips }}</span>
+      </button>
+      <button type="button" class="tt-seg-pill" data-filter="ongoing" aria-pressed="false" onclick="setTripFilter('ongoing', this)">
+        Đang đi <span class="tt-seg-count">{{ ongoing_count }}</span>
+      </button>
+      <button type="button" class="tt-seg-pill" data-filter="planning" aria-pressed="false" onclick="setTripFilter('planning', this)">
+        Lên kế hoạch <span class="tt-seg-count">{{ planning_count }}</span>
+      </button>
+      <button type="button" class="tt-seg-pill" data-filter="completed" aria-pressed="false" onclick="setTripFilter('completed', this)">
+        Hoàn thành <span class="tt-seg-count">{{ completed_count }}</span>
+      </button>
+    </div>
+  </div>
+
+  <div id="trips-grid" class="tt-trips-grid">
     {% for t in trips %}
-    <article class="tt-card">
-      {% if !t.cover_url.is_empty() %}
-      <img class="tt-card-img" src="{{ t.cover_url }}" alt="{{ t.name }}" loading="lazy">
-      {% else %}
-      <div class="tt-cover-fallback">{{ t.day_count }} ngày • {{ t.stop_count }} điểm dừng</div>
-      {% endif %}
-      <div class="tt-between">
-        <span class="tt-badge tt-badge-primary">{{ t.status_label }}</span>
-        <span class="tt-badge">{{ t.visibility_label }}</span>
-      </div>
-      <h3 class="tt-h3 tt-clamp-2"><a href="/trips/{{ t.id }}">{{ t.name }}</a></h3>
-      <div class="tt-muted tt-clamp-1 tt-tabular" style="font-size:0.84rem;">Xuất phát: {{ t.departure }}{% if !t.start_date.is_empty() %} • {{ t.start_date }}{% endif %}</div>
-      <div class="tt-row tt-tabular" style="font-size:0.82rem;">
-        <span class="tt-badge">{{ t.day_count }} ngày</span>
-        <span class="tt-badge">{{ t.stop_count }} điểm</span>
-        <span class="tt-badge">{{ t.budget_formatted }}</span>
-      </div>
-      <div class="tt-row" style="margin-top:auto;padding-top:6px;">
-        <a class="tt-btn tt-btn-primary" style="flex:1;" href="/trips/{{ t.id }}">Mở lịch trình →</a>
-        <a class="tt-btn tt-btn-outline" href="/trips/{{ t.id }}/edit">Chỉnh sửa</a>
+    <article
+      class="tt-card tt-trip-ios-card{% if loop.index0 >= 2 %} tt-trip-card-offscreen{% endif %}"
+      data-status="{{ t.status }}"
+      data-name="{{ t.name }}"
+      data-departure="{{ t.departure }}"
+    >
+      <a class="tt-trip-media-link" href="/trips/{{ t.id }}" aria-label="Mở {{ t.name }}">
+        <div class="tt-trip-media-box">
+          {% if !t.cover_url.is_empty() %}
+            {% if loop.index0 < 2 %}
+              <img class="tt-trip-cover-img" src="{{ t.cover_url }}" alt="{{ t.name }}" width="640" height="400" fetchpriority="high" decoding="async">
+            {% else %}
+              <img class="tt-trip-cover-img" src="{{ t.cover_url }}" alt="{{ t.name }}" width="640" height="400" loading="lazy" decoding="async">
+            {% endif %}
+          {% else %}
+            <div class="tt-trip-cover-placeholder">
+              <span>{{ t.day_count }} ngày</span>
+              <span>{{ t.stop_count }} điểm dừng</span>
+            </div>
+          {% endif %}
+          <div class="tt-trip-media-scrim"></div>
+          <div class="tt-trip-media-badges">
+            <span class="tt-badge tt-badge-primary">{{ t.status_label }}</span>
+            <span class="tt-badge tt-trip-vis-pill">{{ t.visibility_label }}</span>
+          </div>
+        </div>
+      </a>
+
+      <div class="tt-trip-card-body">
+        <h2 class="tt-h3 tt-clamp-2 tt-trip-card-title">
+          <a href="/trips/{{ t.id }}">{{ t.name }}</a>
+        </h2>
+        <div class="tt-trip-meta-line tt-muted tt-clamp-1 tt-tabular">
+          <span>Xuất phát: {{ t.departure }}</span>
+          {% if !t.start_date.is_empty() %}
+            <span>Khởi hành: {{ t.start_date }}</span>
+          {% endif %}
+        </div>
+
+        <div class="tt-trip-stats-pills tt-tabular">
+          <span class="tt-badge">{{ t.day_count }} ngày</span>
+          <span class="tt-badge">{{ t.stop_count }} điểm</span>
+          <span class="tt-badge">{{ t.member_count }} thành viên</span>
+          <span class="tt-badge">{{ t.budget_formatted }}</span>
+        </div>
+
+        {% if t.stop_count > 0 %}
+        <div class="tt-trip-progress-wrap tt-tabular">
+          <div class="tt-trip-progress-head">
+            <span>Tiến độ điểm dừng</span>
+            <span>{{ t.done_stop_count }}/{{ t.stop_count }}</span>
+          </div>
+          <div class="tt-trip-progress-track">
+            <div class="tt-trip-progress-fill" data-done="{{ t.done_stop_count }}" data-total="{{ t.stop_count }}"></div>
+          </div>
+        </div>
+        {% endif %}
+
+        <div class="tt-trip-card-actions">
+          <a class="tt-btn tt-btn-primary tt-trip-action-main" href="/trips/{{ t.id }}">Mở lịch trình</a>
+          <a class="tt-btn tt-btn-outline tt-trip-action-sec" href="/trips/{{ t.id }}/edit">Sửa</a>
+          <button
+            type="button"
+            class="tt-icon-btn tt-trip-share-btn"
+            aria-label="Chia sẻ {{ t.name }}"
+            data-trip-id="{{ t.id }}"
+            data-trip-name="{{ t.name }}"
+            onclick="ttShareTrip(this.dataset.tripId, this.dataset.tripName)"
+          >
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><polyline points="16 6 12 2 8 6"/><line x1="12" y1="2" x2="12" y2="15"/></svg>
+          </button>
+        </div>
       </div>
     </article>
     {% endfor %}
   </div>
+
+  <div id="trips-filter-empty" class="tt-card tt-trips-empty-card" style="display:none;margin-top:16px;">
+    <h2 class="tt-h2">Không tìm thấy chuyến đi phù hợp</h2>
+    <p class="tt-muted">Thử từ khóa khác hoặc đặt lại bộ lọc trạng thái.</p>
+    <button type="button" class="tt-btn tt-btn-outline" onclick="resetTripFilters()">Xóa bộ lọc</button>
+  </div>
+{% endif %}
+
+{% if is_authenticated %}
+  <button type="button" class="tt-ios-fab" onclick="openNewTripSheet()" aria-label="Tạo chuyến đi mới">
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+    <span>Chuyến mới</span>
+  </button>
+
+  <div id="new-trip-sheet" class="tt-sheet-backdrop" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="new-trip-sheet-title">
+    <div class="tt-sheet-panel" onclick="event.stopPropagation()">
+      <div class="tt-sheet-handle" aria-hidden="true"></div>
+      <div class="tt-sheet-header">
+        <h2 id="new-trip-sheet-title" class="tt-h2" style="margin:0;">Tạo chuyến đi mới</h2>
+        <button type="button" class="tt-icon-btn" onclick="closeNewTripSheet()" aria-label="Đóng">✕</button>
+      </div>
+      <form id="new-trip-form" onsubmit="return createTrip(event)" class="tt-sheet-form">
+        <div class="tt-field">
+          <label class="tt-label" for="trip-name">Tên chuyến đi</label>
+          <input class="tt-input tt-ios-input" id="trip-name" required maxlength="120" placeholder="VD: Đà Lạt 3 ngày 2 đêm">
+        </div>
+        <div class="tt-grid-2">
+          <div class="tt-field">
+            <label class="tt-label" for="trip-departure">Điểm xuất phát</label>
+            <input class="tt-input tt-ios-input" id="trip-departure" value="TP.HCM" maxlength="100">
+          </div>
+          <div class="tt-field">
+            <label class="tt-label" for="trip-start">Ngày bắt đầu</label>
+            <input class="tt-input tt-ios-input" id="trip-start" type="date" value="">
+          </div>
+        </div>
+        <div class="tt-field">
+          <label class="tt-label" for="trip-visibility">Chế độ hiển thị</label>
+          <select class="tt-select tt-ios-input" id="trip-visibility">
+            <option value="private">Riêng tư</option>
+            <option value="public">Công khai</option>
+          </select>
+        </div>
+        <div class="tt-sheet-footer">
+          <button class="tt-btn tt-btn-outline" type="button" onclick="closeNewTripSheet()">Hủy</button>
+          <button id="create-trip-submit" class="tt-btn tt-btn-primary" type="submit" style="flex:1;">Lưu chuyến đi</button>
+        </div>
+      </form>
+    </div>
+  </div>
 {% endif %}
 {% endblock %}
+
 {% block scripts %}
 <script>
+  var __activeTripFilter = 'all';
+
+  (function initTripsPage() {
+    var dateInput = document.getElementById('trip-start');
+    if (dateInput && !dateInput.value) {
+      var now = new Date();
+      var y = now.getFullYear();
+      var m = String(now.getMonth() + 1).padStart(2, '0');
+      var d = String(now.getDate()).padStart(2, '0');
+      dateInput.value = y + '-' + m + '-' + d;
+    }
+
+    document.querySelectorAll('.tt-trip-progress-fill').forEach(function (el) {
+      var done = Number(el.getAttribute('data-done') || '0');
+      var total = Number(el.getAttribute('data-total') || '0');
+      var pct = total > 0 ? Math.min(100, Math.max(0, Math.round((done / total) * 100))) : 0;
+      el.style.width = pct + '%';
+    });
+
+    var sheet = document.getElementById('new-trip-sheet');
+    if (sheet) {
+      sheet.addEventListener('click', function (e) {
+        if (e.target === sheet) closeNewTripSheet();
+      });
+    }
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape') closeNewTripSheet();
+    });
+  })();
+
+  function openNewTripSheet() {
+    var sheet = document.getElementById('new-trip-sheet');
+    if (!sheet) return;
+    sheet.classList.add('is-open');
+    sheet.setAttribute('aria-hidden', 'false');
+    document.body.style.overflow = 'hidden';
+    if (window.ttNativeBridge) window.ttNativeBridge.haptic('light');
+    var nameInput = document.getElementById('trip-name');
+    if (nameInput) setTimeout(function () { nameInput.focus(); }, 180);
+  }
+
+  function closeNewTripSheet() {
+    var sheet = document.getElementById('new-trip-sheet');
+    if (!sheet || !sheet.classList.contains('is-open')) return;
+    sheet.classList.remove('is-open');
+    sheet.setAttribute('aria-hidden', 'true');
+    document.body.style.overflow = '';
+  }
+
+  function normalizeTripStatus(raw) {
+    var s = String(raw || '').toLowerCase();
+    if (s === 'planned') return 'planning';
+    if (s === 'done') return 'completed';
+    return s;
+  }
+
+  function setTripFilter(filterKey, btnEl) {
+    __activeTripFilter = filterKey;
+    document.querySelectorAll('.tt-seg-pill').forEach(function (btn) {
+      var active = btn === btnEl;
+      btn.classList.toggle('is-active', active);
+      btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+    });
+    if (window.ttNativeBridge) window.ttNativeBridge.haptic('selection');
+    filterTrips();
+  }
+
+  function clearTripSearch() {
+    var input = document.getElementById('trips-search-input');
+    if (input) input.value = '';
+    filterTrips();
+  }
+
+  function resetTripFilters() {
+    var input = document.getElementById('trips-search-input');
+    if (input) input.value = '';
+    var allBtn = document.querySelector('.tt-seg-pill[data-filter="all"]');
+    setTripFilter('all', allBtn);
+  }
+
+  function filterTrips() {
+    var input = document.getElementById('trips-search-input');
+    var clearBtn = document.getElementById('trips-search-clear');
+    var q = input ? input.value.trim().toLowerCase() : '';
+    if (clearBtn) clearBtn.style.display = q ? 'inline-flex' : 'none';
+
+    var cards = document.querySelectorAll('#trips-grid .tt-trip-ios-card');
+    var visibleCount = 0;
+    cards.forEach(function (card) {
+      var status = normalizeTripStatus(card.getAttribute('data-status'));
+      var name = (card.getAttribute('data-name') || '').toLowerCase();
+      var dep = (card.getAttribute('data-departure') || '').toLowerCase();
+      var matchStatus = __activeTripFilter === 'all' || status === __activeTripFilter;
+      var matchQuery = !q || name.indexOf(q) !== -1 || dep.indexOf(q) !== -1;
+      var show = matchStatus && matchQuery;
+      card.style.display = show ? '' : 'none';
+      if (show) visibleCount += 1;
+    });
+
+    var emptyEl = document.getElementById('trips-filter-empty');
+    if (emptyEl) {
+      emptyEl.style.display = cards.length > 0 && visibleCount === 0 ? 'flex' : 'none';
+    }
+  }
+
+  function ttShareTrip(tripId, tripName) {
+    var shareUrl = window.location.origin + '/trips/' + encodeURIComponent(tripId);
+    if (window.ttNativeBridge && window.ttNativeBridge.isIOSApp) {
+      window.ttNativeBridge.share(tripName || 'Chuyến đi TripTracker', shareUrl);
+      return;
+    }
+    if (navigator.share) {
+      navigator.share({ title: tripName || 'TripTracker', url: shareUrl }).catch(function () {});
+      return;
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(shareUrl).then(function () {
+        ttToast('Đã sao chép liên kết chuyến đi');
+      }).catch(function () {
+        ttToast(shareUrl);
+      });
+      return;
+    }
+    ttToast(shareUrl);
+  }
+
   async function createTrip(e) {
     e.preventDefault();
+    var submitBtn = document.getElementById('create-trip-submit');
+    if (submitBtn) submitBtn.disabled = true;
     try {
       var res = await ttApi('/api/trips', {
         method: 'POST',
         body: {
-          name: document.getElementById('trip-name').value,
-          departure: document.getElementById('trip-departure').value,
+          name: document.getElementById('trip-name').value.trim(),
+          departure: document.getElementById('trip-departure').value.trim(),
           startDate: document.getElementById('trip-start').value,
           visibility: document.getElementById('trip-visibility').value
         }
       });
       var id = (res.trip && res.trip.id) || res.id;
+      if (window.ttNativeBridge) window.ttNativeBridge.haptic('success');
       ttToast('Đã tạo chuyến đi mới!');
       window.location.href = id ? ('/trips/' + id) : '/trips';
     } catch (err) {
+      if (submitBtn) submitBtn.disabled = false;
       ttToast(err.message, true);
     }
     return false;

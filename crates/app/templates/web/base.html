@@ -3,6 +3,10 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="TripTracker">
+  <meta name="format-detection" content="telephone=no">
   <title>{% block title %}TripTracker — Lên lịch trình &amp; Theo dõi chuyến đi{% endblock %}</title>
   <meta name="description" content="Ứng dụng lập lịch trình du lịch, quản lý thư viện địa điểm, nhắc lịch khi đang đi và chia sẻ cùng nhóm bạn.">
   <meta name="theme-color" content="#0369a1">
@@ -57,6 +61,7 @@
         <a class="tt-mobile-pop-item" href="/about"><span>Giới thiệu</span><span>→</span></a>
         <button type="button" class="tt-mobile-pop-item" onclick="ttToggleTheme()"><span>Giao diện Sáng / Tối</span><span id="tt-theme-label-mob">Sáng</span></button>
         <button type="button" class="tt-mobile-pop-item" onclick="ttTogglePalette()"><span>Bảng màu</span><span id="tt-palette-label-mob">Ocean</span></button>
+        <button type="button" class="tt-mobile-pop-item" id="tt-ios-server-btn" style="display:none;" onclick="window.ttNativeBridge && window.ttNativeBridge.openServerSettings()"><span>Cài đặt máy chủ iOS</span><span>⚙</span></button>
         {% if is_authenticated %}
           <a class="tt-btn tt-btn-primary" style="width:100%;margin-top:4px;" href="/me">{{ user_display_name }} (Cá nhân)</a>
         {% else %}
@@ -81,10 +86,22 @@
   </footer>
 
   <nav class="tt-bottom-nav" aria-label="Điều hướng di động">
-    <a class="tt-bottom-item {% if active_nav == "trips" || active_nav == "public" || active_nav == "compare" %}active{% endif %}" href="/trips">Chuyến đi</a>
-    <a class="tt-bottom-item {% if active_nav == "library" %}active{% endif %}" href="/library">Thư viện</a>
-    <a class="tt-bottom-item {% if active_nav == "explore" || active_nav == "home" %}active{% endif %}" href="/explore">Khám phá</a>
-    <a class="tt-bottom-item {% if active_nav == "me" %}active{% endif %}" href="/me">Cá nhân</a>
+    <a class="tt-bottom-item {% if active_nav == "trips" || active_nav == "public" || active_nav == "compare" %}active{% endif %}" href="/trips">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7l6-3 6 3 6-3v13l-6 3-6-3-6 3V7z"/><path d="M9 4v13"/><path d="M15 7v13"/></svg>
+      <span>Chuyến đi</span>
+    </a>
+    <a class="tt-bottom-item {% if active_nav == "library" %}active{% endif %}" href="/library">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+      <span>Thư viện</span>
+    </a>
+    <a class="tt-bottom-item {% if active_nav == "explore" || active_nav == "home" %}active{% endif %}" href="/explore">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/></svg>
+      <span>Khám phá</span>
+    </a>
+    <a class="tt-bottom-item {% if active_nav == "me" %}active{% endif %}" href="/me">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+      <span>Cá nhân</span>
+    </a>
   </nav>
 
   <div id="tt-stop-modal" class="tt-modal-backdrop" aria-hidden="true"></div>

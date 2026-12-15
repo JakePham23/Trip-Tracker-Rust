@@ -107,6 +107,63 @@ function ttInitEditors() {
   });
 }
 
+window.ttNativeBridge = (function () {
+  function post(action, payload) {
+    try {
+      if (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.ttNative) {
+        window.webkit.messageHandlers.ttNative.postMessage(Object.assign({ action: action }, payload || {}));
+        return true;
+      }
+    } catch (_) {}
+    return false;
+  }
+
+  var isIOSApp = !!(
+    (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.ttNative) ||
+    (navigator.userAgent && navigator.userAgent.indexOf('TripTrackerIOS') !== -1)
+  );
+
+  function initIOSBridge() {
+    if (!isIOSApp) return;
+    document.documentElement.classList.add('tt-ios-app');
+    var serverBtn = document.getElementById('tt-ios-server-btn');
+    if (serverBtn) serverBtn.style.display = 'flex';
+
+    if (typeof EventSource !== 'undefined' && !window.__ttIosSseBound) {
+      window.__ttIosSseBound = true;
+      try {
+        var es = new EventSource('/api/notifications/stream');
+        es.addEventListener('notification', function (ev) {
+          try {
+            var data = JSON.parse(ev.data || '{}');
+            if (data && data.title) {
+              post('localNotification', {
+                title: String(data.title),
+                body: String(data.body || ''),
+                url: String(data.url || '/trips')
+              });
+            }
+          } catch (_) {}
+        });
+      } catch (_) {}
+    }
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', initIOSBridge);
+  } else {
+    initIOSBridge();
+  }
+
+  return {
+    isIOSApp: isIOSApp,
+    haptic: function (style) { return post('haptic', { style: style || 'light' }); },
+    share: function (title, url) { return post('share', { title: title || 'TripTracker', url: url || window.location.href }); },
+    notifyLocal: function (title, body, url) { return post('localNotification', { title: title, body: body, url: url || '/trips' }); },
+    openServerSettings: function () { return post('openServerSettings', {}); }
+  };
+})();
+
 window.ttMotion = (function () {
   var __mm = null;
   var __pagehideBound = false;

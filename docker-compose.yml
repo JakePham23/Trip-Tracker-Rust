@@ -48,6 +48,19 @@ services:
       PUBLIC_DIR: /app/public
       STORAGE_DIR: /app/data/uploads
       OUTBOX_DIR: /app/data/mail-outbox
+      MAIL_DRIVER: ${MAIL_DRIVER:-local-outbox}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-}
+      SMTP_TLS_MODE: ${SMTP_TLS_MODE:-auto}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASS: ${SMTP_PASS:-}
+      SMTP_FROM: ${SMTP_FROM:-TripTracker <papham069@gmail.com>}
+      SYSTEM_NOTIFY_EMAIL: ${SYSTEM_NOTIFY_EMAIL:-papham069@gmail.com}
+      SYSTEM_NOTIFY_EMAIL_ENABLED: ${SYSTEM_NOTIFY_EMAIL_ENABLED:-true}
+      SYSTEM_NOTIFY_COPY_ALL: ${SYSTEM_NOTIFY_COPY_ALL:-false}
+      VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY:-}
+      VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:-}
+      VAPID_SUBJECT: ${VAPID_SUBJECT:-mailto:papham069@gmail.com}
       RUST_LOG: ${RUST_LOG:-info}
     volumes:
       - uploads_data:/app/data/uploads
@@ -103,10 +116,23 @@ services:
       DATABASE_DRIVER: postgres
       DATABASE_URL: ${DOCKER_DATABASE_URL:-postgres://triptracker:triptracker_dev_only@postgres:5432/triptracker}
       DB_AUTO_MIGRATE_ON_BOOT: "false"
-      WEB_APP_URL: http://app:3000
+      WEB_APP_URL: ${WEB_APP_URL:-${APP_URL:-http://localhost:3000}}
       WORKER_SHARED_SECRET: ${WORKER_SHARED_SECRET:-triptracker_worker_dev_only}
       STORAGE_DIR: /app/data/uploads
       OUTBOX_DIR: /app/data/mail-outbox
+      MAIL_DRIVER: ${MAIL_DRIVER:-local-outbox}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-}
+      SMTP_TLS_MODE: ${SMTP_TLS_MODE:-auto}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASS: ${SMTP_PASS:-}
+      SMTP_FROM: ${SMTP_FROM:-TripTracker <papham069@gmail.com>}
+      SYSTEM_NOTIFY_EMAIL: ${SYSTEM_NOTIFY_EMAIL:-papham069@gmail.com}
+      SYSTEM_NOTIFY_EMAIL_ENABLED: ${SYSTEM_NOTIFY_EMAIL_ENABLED:-true}
+      SYSTEM_NOTIFY_COPY_ALL: ${SYSTEM_NOTIFY_COPY_ALL:-false}
+      VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY:-}
+      VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:-}
+      VAPID_SUBJECT: ${VAPID_SUBJECT:-mailto:papham069@gmail.com}
       RUST_LOG: ${RUST_LOG:-info}
     volumes:
       - uploads_data:/app/data/uploads

@@ -1011,6 +1011,8 @@ pub(crate) async fn place_detail_handler(headers: HeaderMap, Path(id): Path<Stri
             owner_name: r.try_get("owner_name").unwrap_or_default(),
             day_count: 0,
             stop_count: 0,
+            done_stop_count: 0,
+            member_count: 1,
             budget,
             budget_formatted: if budget > 0 {
                 format_vnd(budget)

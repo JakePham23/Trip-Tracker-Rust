@@ -9,3 +9,7 @@
 .DS_Store
 *.swp
 *.tmp
+ios/TripTracker.xcodeproj/xcuserdata/
+ios/build/
+ios/DerivedData/
+.thinking-decision/

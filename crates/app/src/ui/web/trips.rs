@@ -33,6 +33,8 @@ pub struct TripCard {
     pub owner_name: String,
     pub day_count: i64,
     pub stop_count: i64,
+    pub done_stop_count: i64,
+    pub member_count: i64,
     pub budget: i64,
     pub budget_formatted: String,
     pub cover_url: String,
@@ -111,6 +113,11 @@ pub(crate) struct TripsTemplate {
     is_authenticated: bool,
     user_display_name: String,
     trips: Vec<TripCard>,
+    total_trips: usize,
+    ongoing_count: usize,
+    planning_count: usize,
+    completed_count: usize,
+    total_stops: i64,
 }
 
 #[derive(Template)]
@@ -262,6 +269,8 @@ pub(crate) fn empty_trip() -> TripCard {
         owner_name: String::new(),
         day_count: 0,
         stop_count: 0,
+        done_stop_count: 0,
+        member_count: 1,
         budget: 0,
         budget_formatted: String::new(),
         cover_url: String::new(),
@@ -525,6 +534,8 @@ pub(crate) async fn load_public_trips(state: &AppState, q: &str, limit: i64) -> 
                 .unwrap_or_else(|_| "Ẩn danh".to_string()),
             day_count: r.try_get("day_count").unwrap_or(0),
             stop_count: r.try_get("stop_count").unwrap_or(0),
+            done_stop_count: 0,
+            member_count: 1,
             budget,
             budget_formatted: if budget > 0 {
                 format_vnd(budget)
@@ -717,19 +728,62 @@ pub(crate) async fn trips_handler(headers: HeaderMap) -> Response {
     let user = authenticate_request(&state, &headers).await;
     let (is_authenticated, user_display_name) = auth_ctx(&user);
 
-    let trips = if let Some(u) = &user {
+    let trips: Vec<TripCard> = if let Some(u) = &user {
         sqlx::query(
             r#"
-            SELECT t.id, t.name, t.departure, COALESCE(t.start_date::text, '') AS start_date,
-                   t.status, t.visibility, COALESCE(t.budget, 0)::bigint AS budget,
-                   (SELECT COUNT(*) FROM days d WHERE d.trip_id = t.id) AS day_count,
-                   (SELECT COUNT(*) FROM stops s WHERE s.trip_id = t.id) AS stop_count,
-                   COALESCE((SELECT s.place_id FROM stops s WHERE s.trip_id = t.id AND s.place_id IS NOT NULL AND s.place_id <> '' ORDER BY s.position ASC LIMIT 1), '') AS cover_place_id
-            FROM trips t
-            WHERE t.deleted_at IS NULL
-              AND (t.owner_id = $1 OR t.id IN (SELECT trip_id FROM trip_members WHERE user_id = $1))
-            ORDER BY t.created_at DESC
-            LIMIT 50
+            WITH scoped_trips AS (
+                SELECT t.id, t.name, t.departure, COALESCE(t.start_date::text, '') AS start_date,
+                       t.status, t.visibility, COALESCE(t.budget, 0)::bigint AS budget,
+                       t.created_at
+                FROM trips t
+                WHERE t.deleted_at IS NULL
+                  AND (t.owner_id = $1 OR EXISTS (
+                      SELECT 1 FROM trip_members tm WHERE tm.trip_id = t.id AND tm.user_id = $1
+                  ))
+                ORDER BY t.created_at DESC
+                LIMIT 50
+            ),
+            day_agg AS (
+                SELECT trip_id, COUNT(*)::bigint AS day_count
+                FROM days
+                WHERE trip_id IN (SELECT id FROM scoped_trips)
+                GROUP BY trip_id
+            ),
+            stop_agg AS (
+                SELECT trip_id,
+                       COUNT(*)::bigint AS stop_count,
+                       COUNT(*) FILTER (WHERE status = 'done')::bigint AS done_stop_count
+                FROM stops
+                WHERE trip_id IN (SELECT id FROM scoped_trips)
+                GROUP BY trip_id
+            ),
+            member_agg AS (
+                SELECT trip_id, COUNT(*)::bigint AS member_count
+                FROM trip_members
+                WHERE trip_id IN (SELECT id FROM scoped_trips)
+                GROUP BY trip_id
+            )
+            SELECT st.id, st.name, st.departure, st.start_date,
+                   st.status, st.visibility, st.budget,
+                   COALESCE(da.day_count, 0) AS day_count,
+                   COALESCE(sa.stop_count, 0) AS stop_count,
+                   COALESCE(sa.done_stop_count, 0) AS done_stop_count,
+                   GREATEST(1, COALESCE(ma.member_count, 0))::bigint AS member_count,
+                   COALESCE(cover.place_id, '') AS cover_place_id
+            FROM scoped_trips st
+            LEFT JOIN day_agg da ON da.trip_id = st.id
+            LEFT JOIN stop_agg sa ON sa.trip_id = st.id
+            LEFT JOIN member_agg ma ON ma.trip_id = st.id
+            LEFT JOIN LATERAL (
+                SELECT s.place_id
+                FROM stops s
+                WHERE s.trip_id = st.id
+                  AND s.place_id IS NOT NULL
+                  AND s.place_id <> ''
+                ORDER BY s.position ASC
+                LIMIT 1
+            ) cover ON TRUE
+            ORDER BY st.created_at DESC
             "#,
         )
         .bind(&u.id)
@@ -758,6 +812,8 @@ pub(crate) async fn trips_handler(headers: HeaderMap) -> Response {
                 owner_name: u.display_name.clone(),
                 day_count: r.try_get("day_count").unwrap_or(0),
                 stop_count: r.try_get("stop_count").unwrap_or(0),
+                done_stop_count: r.try_get("done_stop_count").unwrap_or(0),
+                member_count: r.try_get("member_count").unwrap_or(1),
                 budget,
                 budget_formatted: if budget > 0 {
                     format_vnd(budget)
@@ -776,12 +832,29 @@ pub(crate) async fn trips_handler(headers: HeaderMap) -> Response {
         vec![]
     };
 
+    let total_trips = trips.len();
+    let ongoing_count = trips.iter().filter(|t| t.status == "ongoing").count();
+    let planning_count = trips
+        .iter()
+        .filter(|t| t.status == "planning" || t.status == "planned")
+        .count();
+    let completed_count = trips
+        .iter()
+        .filter(|t| t.status == "completed" || t.status == "done")
+        .count();
+    let total_stops: i64 = trips.iter().map(|t| t.stop_count).sum();
+
     render_private_html(
         TripsTemplate {
             active_nav: "trips",
             is_authenticated,
             user_display_name,
             trips,
+            total_trips,
+            ongoing_count,
+            planning_count,
+            completed_count,
+            total_stops,
         },
         StatusCode::OK,
     )
@@ -869,6 +942,8 @@ pub(crate) async fn trip_public_detail_handler(
                 owner_name: row.try_get("owner_name").unwrap_or_default(),
                 day_count: day_count as i64,
                 stop_count: stats.total_stops as i64,
+                done_stop_count: stats.done_stops as i64,
+                member_count: 1,
                 budget,
                 budget_formatted: stats.budget_formatted.clone(),
                 cover_url: String::new(),
@@ -958,6 +1033,8 @@ pub(crate) fn parse_curated_compare_fallback() -> Vec<TripCard> {
                 owner_name: "TripTracker Curated".to_string(),
                 day_count,
                 stop_count,
+                done_stop_count: 0,
+                member_count: 1,
                 budget,
                 budget_formatted: if budget > 0 {
                     format_vnd(budget)
@@ -993,6 +1070,8 @@ pub(crate) fn map_trip_card_row(r: &sqlx::postgres::PgRow) -> Option<TripCard> {
             .unwrap_or_else(|_| "Ẩn danh".to_string()),
         day_count: r.try_get("day_count").unwrap_or(0),
         stop_count: r.try_get("stop_count").unwrap_or(0),
+        done_stop_count: 0,
+        member_count: 1,
         budget,
         budget_formatted: if budget > 0 {
             format_vnd(budget)
@@ -1205,6 +1284,8 @@ pub(crate) async fn load_accessible_trip(
         owner_name: row.try_get("owner_name").unwrap_or_default(),
         day_count: 0,
         stop_count: 0,
+        done_stop_count: 0,
+        member_count: 1,
         budget,
         budget_formatted: if budget > 0 {
             format_vnd(budget)
@@ -1668,6 +1749,8 @@ pub(crate) async fn share_trip_handler(headers: HeaderMap, Path(token): Path<Str
                 owner_name: String::new(),
                 day_count: day_count as i64,
                 stop_count: stats.total_stops as i64,
+                done_stop_count: stats.done_stops as i64,
+                member_count: 1,
                 budget,
                 budget_formatted: stats.budget_formatted.clone(),
                 cover_url: String::new(),

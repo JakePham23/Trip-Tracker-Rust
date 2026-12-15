@@ -38,6 +38,10 @@ hmac = "0.12"
 hkdf = "0.12"
 aes-gcm = "0.10.3"
 ring = "0.17"
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+rustls-pki-types = "1"
+tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12"] }
+webpki-roots = "0.26"
 reqwest = { version = "0.12.4", default-features = false, features = ["json", "rustls-tls"] }
 rand = "0.8"
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp", "gif"] }

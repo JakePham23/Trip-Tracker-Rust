@@ -3867,14 +3867,26 @@ async fn handle_notify_trip_members(req: Request, trip_id: &str) -> Response {
     } else {
         "disabled"
     };
+    let copy_all_to_sys = std::env::var("SYSTEM_NOTIFY_COPY_ALL")
+        .map(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "1" | "true" | "yes" | "on"))
+        .unwrap_or(false);
+    let include_system_email = body
+        .get("includeSystemEmail")
+        .and_then(|v| v.as_bool())
+        .unwrap_or(false)
+        || copy_all_to_sys;
 
-    if send_email && !recipient_ids.is_empty() {
+    if send_email && (!recipient_ids.is_empty() || include_system_email) {
         let recipient_vec: Vec<String> = recipient_ids.iter().cloned().collect();
-        let user_rows = sqlx::query("SELECT email FROM users WHERE id = ANY($1)")
-            .bind(&recipient_vec)
-            .fetch_all(state.pool())
-            .await
-            .unwrap_or_default();
+        let user_rows = if recipient_vec.is_empty() {
+            Vec::new()
+        } else {
+            sqlx::query("SELECT email FROM users WHERE id = ANY($1)")
+                .bind(&recipient_vec)
+                .fetch_all(state.pool())
+                .await
+                .unwrap_or_default()
+        };
 
         let (email_subject, email_text, email_html) = crate::mail::build_trip_notify_email(
             &trip.name,
@@ -3885,12 +3897,22 @@ async fn handle_notify_trip_members(req: Request, trip_id: &str) -> Response {
             &trip_url,
         );
 
-        let recipient_emails: Vec<String> = user_rows
+        let mut recipient_emails: Vec<String> = user_rows
             .iter()
             .filter_map(|r| r.try_get::<String, _>("email").ok())
             .map(|e| e.trim().to_string())
-            .filter(|e| !e.is_empty() && e.contains('@'))
+            .filter(|e| crate::mail::is_valid_email_addr(e))
             .collect();
+
+        if include_system_email {
+            let sys_email = crate::mail::system_notify_email();
+            if !recipient_emails
+                .iter()
+                .any(|e| e.eq_ignore_ascii_case(&sys_email))
+            {
+                recipient_emails.push(sys_email);
+            }
+        }
 
         let send_futs = recipient_emails.into_iter().map(|recipient_email| {
             let state_ref = &state;
@@ -3915,7 +3937,9 @@ async fn handle_notify_trip_members(req: Request, trip_id: &str) -> Response {
                     email_driver = delivery.as_str();
                     if matches!(
                         delivery,
-                        crate::mail::EmailDelivery::Smtp | crate::mail::EmailDelivery::LocalOutbox
+                        crate::mail::EmailDelivery::Smtp
+                            | crate::mail::EmailDelivery::LocalOutbox
+                            | crate::mail::EmailDelivery::OutboxFallback
                     ) {
                         emailed_count += 1;
                     }

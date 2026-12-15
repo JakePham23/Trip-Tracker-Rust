@@ -266,6 +266,8 @@ mod tests {
             owner_name: "Minh".to_string(),
             day_count: 1,
             stop_count: 1,
+            done_stop_count: 1,
+            member_count: 1,
             budget: 3_500_000,
             budget_formatted: format_vnd(3_500_000),
             cover_url: String::new(),

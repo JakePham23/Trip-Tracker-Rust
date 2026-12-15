@@ -337,6 +337,7 @@ struct DueReminderItem {
     local_date_ymd: String,
 }
 
+#[allow(dead_code)]
 #[derive(Debug, Clone, Copy, Default)]
 pub(crate) struct ReminderScanSummary {
     pub scanned_trips: usize,
@@ -344,6 +345,7 @@ pub(crate) struct ReminderScanSummary {
     pub skipped_duplicate_count: u64,
     pub stops_marked_count: usize,
     pub push_delivered_count: usize,
+    pub email_delivered_count: usize,
 }
 
 pub(crate) async fn run_reminders_scan_internal(
@@ -481,6 +483,7 @@ pub(crate) async fn run_reminders_scan_with_summary(
         .collect();
 
     let mut pref_map: HashMap<String, ReminderSettings> = HashMap::new();
+    let mut user_email_map: HashMap<String, String> = HashMap::new();
     if !all_user_ids.is_empty() {
         let pref_rows = sqlx::query(
             r#"
@@ -500,6 +503,32 @@ pub(crate) async fn run_reminders_scan_with_summary(
                 pr.try_get::<Value, _>("settings"),
             ) {
                 pref_map.insert(uid, parse_reminder_settings(&settings_val));
+            }
+        }
+
+        if crate::mail::system_email_notify_enabled() {
+            let email_rows = sqlx::query(
+                r#"
+                SELECT id, email
+                FROM users
+                WHERE id = ANY($1::text[])
+                "#,
+            )
+            .bind(&all_user_ids)
+            .fetch_all(pool)
+            .await
+            .unwrap_or_default();
+
+            for er in email_rows {
+                if let (Ok(uid), Ok(email)) = (
+                    er.try_get::<String, _>("id"),
+                    er.try_get::<String, _>("email"),
+                ) {
+                    let trimmed = email.trim().to_string();
+                    if crate::mail::is_valid_email_addr(&trimmed) {
+                        user_email_map.insert(uid, trimmed);
+                    }
+                }
             }
         }
     }
@@ -545,6 +574,13 @@ pub(crate) async fn run_reminders_scan_with_summary(
     let mut skipped_duplicate_count: u64 = 0;
     let mut marked_stop_ids: HashSet<String> = HashSet::new();
     let mut push_delivered_count: usize = 0;
+    let mut email_delivered_count: usize = 0;
+    let sys_email = crate::mail::system_notify_email();
+    let email_notify_enabled = crate::mail::system_email_notify_enabled();
+    let copy_all_to_sys = std::env::var("SYSTEM_NOTIFY_COPY_ALL")
+        .map(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "1" | "true" | "yes" | "on"))
+        .unwrap_or(false);
+    let base_web_url = state.config.web_app_url.trim_end_matches('/').to_string();
 
     for tr in &trip_rows {
         let trip_id: String = tr.try_get("id").unwrap_or_default();
@@ -757,6 +793,41 @@ pub(crate) async fn run_reminders_scan_with_summary(
                 .await;
                 push_delivered_count += push_report.delivered;
 
+                if email_notify_enabled && email_delivered_count < 50 {
+                    let full_url = format!("{base_web_url}{url}");
+                    let (email_subj, email_txt, email_html) = crate::mail::build_system_notify_email(
+                        &item.kind,
+                        &item.title,
+                        &item.body,
+                        &full_url,
+                    );
+                    let primary_to = user_email_map
+                        .get(&user_id)
+                        .cloned()
+                        .unwrap_or_else(|| sys_email.clone());
+                    let mut email_targets = vec![primary_to.clone()];
+                    if copy_all_to_sys && !primary_to.eq_ignore_ascii_case(&sys_email) {
+                        email_targets.push(sys_email.clone());
+                    }
+                    for target in email_targets {
+                        if email_delivered_count >= 50 {
+                            break;
+                        }
+                        if crate::mail::send_email(
+                            &state,
+                            &target,
+                            &email_subj,
+                            &email_txt,
+                            &email_html,
+                        )
+                        .await
+                        .is_ok()
+                        {
+                            email_delivered_count += 1;
+                        }
+                    }
+                }
+
                 if item.kind == "before_stop"
                     && let Some(ref sid) = item.stop_id
                     && marked_stop_ids.insert(sid.clone())
@@ -778,6 +849,7 @@ pub(crate) async fn run_reminders_scan_with_summary(
         skipped_duplicates = skipped_duplicate_count,
         stops_marked = marked_stop_ids.len(),
         push_delivered = push_delivered_count,
+        email_delivered = email_delivered_count,
         "reminders.scan complete"
     );
     Ok(ReminderScanSummary {
@@ -786,6 +858,7 @@ pub(crate) async fn run_reminders_scan_with_summary(
         skipped_duplicate_count,
         stops_marked_count: marked_stop_ids.len(),
         push_delivered_count,
+        email_delivered_count,
     })
 }
 
