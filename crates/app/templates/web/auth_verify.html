@@ -7,7 +7,13 @@
   {% if !token.is_empty() %}
     <button type="button" class="tt-btn tt-btn-primary" onclick="verifyEmail('{{ token }}')">Xác thực ngay</button>
   {% else %}
-    <button type="button" class="tt-btn tt-btn-outline" onclick="resendEmail()">Gửi lại email xác thực</button>
+    <form onsubmit="return resendEmail(event)" style="text-align:left;">
+      <div class="tt-field">
+        <label class="tt-label" for="email">Email tài khoản</label>
+        <input class="tt-input" id="email" type="email" required placeholder="Nhập email tài khoản">
+      </div>
+      <button type="submit" class="tt-btn tt-btn-outline" style="width:100%;">Gửi lại email xác thực</button>
+    </form>
   {% endif %}
 </section>
 {% endblock %}
@@ -20,11 +26,16 @@
       window.location.href = '/me';
     } catch (err) { ttToast(err.message, true); }
   }
-  async function resendEmail() {
+  async function resendEmail(e) {
+    if (e) e.preventDefault();
     try {
-      await ttApi('/api/auth/resend-verification', { method: 'POST', body: {} });
+      await ttApi('/api/auth/resend-verification', {
+        method: 'POST',
+        body: { email: document.getElementById('email').value.trim() }
+      });
       ttToast('Đã gửi lại email xác thực!');
     } catch (err) { ttToast(err.message, true); }
+    return false;
   }
 </script>
 {% endblock %}

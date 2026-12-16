@@ -10,7 +10,7 @@
     </div>
     <div class="tt-field">
       <label class="tt-label" for="password">Mật khẩu mới</label>
-      <input class="tt-input" id="password" type="password" minlength="8" required>
+      <input class="tt-input" id="password" type="password" minlength="10" autocomplete="new-password" placeholder="Tối thiểu 10 ký tự" required>
     </div>
     <button class="tt-btn tt-btn-primary" style="width:100%;" type="submit">Cập nhật mật khẩu</button>
   </form>
@@ -23,7 +23,10 @@
     try {
       await ttApi('/api/auth/reset-password', {
         method: 'POST',
-        body: { token: document.getElementById('token').value, password: document.getElementById('password').value }
+        body: {
+          token: document.getElementById('token').value.trim(),
+          newPassword: document.getElementById('password').value
+        }
       });
       ttToast('Đặt lại mật khẩu thành công!');
       window.location.href = '/login';

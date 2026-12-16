@@ -174,15 +174,9 @@ fn env_require_email_verification() -> bool {
 fn env_mail_driver() -> String {
     std::env::var("MAIL_DRIVER")
         .ok()
-        .filter(|s| !s.trim().is_empty())
+        .map(|s| s.trim().to_ascii_lowercase())
+        .filter(|s| !s.is_empty())
         .unwrap_or_else(|| "local-outbox".to_string())
-}
-
-fn env_smtp_from() -> String {
-    std::env::var("SMTP_FROM")
-        .ok()
-        .filter(|s| !s.trim().is_empty())
-        .unwrap_or_else(|| "Trip Tracker <noreply@triptracker.local>".to_string())
 }
 
 fn env_auth_encryption_key() -> Option<String> {
@@ -912,49 +906,30 @@ async fn resolve_unique_username(
 }
 
 // ---------------------------------------------------------------------------
-// Local Mail Outbox Helpers
+// Auth Mail Delivery Helper
 // ---------------------------------------------------------------------------
 
-async fn write_outbox_email(
+async fn deliver_auth_email(
     state: &AppState,
     to: &str,
     subject: &str,
     text: &str,
     html: &str,
-) -> Result<(), Response> {
-    if env_mail_driver() == "smtp" {
-        return Ok(());
+) -> Option<crate::mail::EmailDelivery> {
+    match crate::mail::send_email(state, to, subject, text, html).await {
+        Ok(delivery) => {
+            tracing::info!(
+                delivery = delivery.as_str(),
+                subject = subject,
+                "auth email dispatched"
+            );
+            Some(delivery)
+        }
+        Err(err) => {
+            tracing::warn!(error = %err, subject = subject, "auth email dispatch failed");
+            None
+        }
     }
-    let outbox_dir = &state.config.outbox_dir;
-    fs::create_dir_all(outbox_dir).await.map_err(|_| {
-        api_error(
-            StatusCode::INTERNAL_SERVER_ERROR,
-            "INTERNAL_ERROR",
-            "Không thể ghi thư vào hộp thư cục bộ.",
-        )
-    })?;
-    let id = Uuid::new_v4().to_string();
-    let ts_ms = Utc::now().timestamp_millis();
-    let filename = format!("{ts_ms}-{id}.json");
-    let file_path = outbox_dir.join(filename);
-    let record = json!({
-        "id": id,
-        "from": env_smtp_from(),
-        "to": to,
-        "subject": subject,
-        "text": text,
-        "html": html,
-        "sentAt": Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true),
-    });
-    let serialized = serde_json::to_string_pretty(&record).unwrap_or_default();
-    fs::write(file_path, serialized).await.map_err(|_| {
-        api_error(
-            StatusCode::INTERNAL_SERVER_ERROR,
-            "INTERNAL_ERROR",
-            "Không thể ghi thư vào hộp thư cục bộ.",
-        )
-    })?;
-    Ok(())
 }
 
 fn escape_html(input: &str) -> String {
@@ -983,7 +958,7 @@ async fn send_verify_email(state: &AppState, user_id: &str, email: &str, display
     let html = format!(
         "<div style=\"font-family:system-ui,-apple-system,sans-serif;line-height:1.6;color:#0f172a;max-width:560px\"><h2 style=\"color:#0b6e99;margin-bottom:12px\">Xác minh email Trip Tracker</h2><p>Xin chào <strong>{safe_name}</strong>,</p><p>Nhấn vào nút bên dưới để xác minh địa chỉ email của bạn. Liên kết có hiệu lực trong <strong>24 giờ</strong> và chỉ sử dụng 1 lần.</p><p style=\"margin:24px 0\"><a href=\"{safe_url}\" style=\"display:inline-block;padding:12px 20px;background:#0b6e99;color:#ffffff;text-decoration:none;border-radius:10px;font-weight:600\">Xác minh email</a></p><p style=\"font-size:13px;color:#475569\">Hoặc sao chép liên kết: <a href=\"{safe_url}\">{safe_url}</a></p></div>"
     );
-    let _ = write_outbox_email(
+    let _ = deliver_auth_email(
         state,
         email,
         "Xác minh địa chỉ email — Trip Tracker",
@@ -1791,7 +1766,7 @@ async fn handle_forgot_password(state: &AppState, req: Request) -> Response {
             let html = format!(
                 "<div style=\"font-family:system-ui,-apple-system,sans-serif;line-height:1.6;color:#0f172a;max-width:560px\"><h2 style=\"color:#0b6e99;margin-bottom:12px\">Đặt lại mật khẩu Trip Tracker</h2><p>Xin chào <strong>{safe_name}</strong>,</p><p>Nhấn vào nút dưới đây để tạo mật khẩu mới. Liên kết chỉ có hiệu lực trong <strong>30 phút</strong> và dùng 1 lần.</p><p style=\"margin:24px 0\"><a href=\"{safe_url}\" style=\"display:inline-block;padding:12px 20px;background:#0b6e99;color:#ffffff;text-decoration:none;border-radius:10px;font-weight:600\">Đặt lại mật khẩu</a></p><p style=\"font-size:13px;color:#475569\">Liên kết trực tiếp: <a href=\"{safe_url}\">{safe_url}</a></p></div>"
             );
-            let _ = write_outbox_email(
+            let delivery = deliver_auth_email(
                 state,
                 &user_email,
                 "Đặt lại mật khẩu — Trip Tracker",
@@ -1804,7 +1779,9 @@ async fn handle_forgot_password(state: &AppState, req: Request) -> Response {
                 Some(&user_id),
                 "auth.password_reset_requested",
                 &meta,
-                json!({}),
+                json!({
+                    "emailDelivery": delivery.map(|d| d.as_str()).unwrap_or("failed"),
+                }),
             )
             .await;
         }
@@ -1840,7 +1817,15 @@ async fn handle_reset_password(state: &AppState, req: Request) -> Response {
             message: "Liên kết đặt lại mật khẩu không hợp lệ.".to_string(),
         });
     }
-    let new_password = match validate_strong_password(body.get("newPassword"), "newPassword") {
+    let password_field_path = if body.get("newPassword").is_some() || body.get("password").is_none() {
+        "newPassword"
+    } else {
+        "password"
+    };
+    let new_password = match validate_strong_password(
+        body.get("newPassword").or_else(|| body.get("password")),
+        password_field_path,
+    ) {
         Ok(p) => p,
         Err(f) => {
             issues.push(f);
@@ -1971,7 +1956,7 @@ async fn handle_magic_link_request(state: &AppState, req: Request) -> Response {
             let html = format!(
                 "<div style=\"font-family:system-ui,-apple-system,sans-serif;line-height:1.6;color:#0f172a;max-width:560px\"><h2 style=\"color:#0b6e99;margin-bottom:12px\">Đăng nhập nhanh Trip Tracker</h2><p>Xin chào <strong>{safe_name}</strong>,</p><p>Nhấn vào nút dưới đây để đăng nhập ngay không cần mật khẩu. Liên kết có hiệu lực trong <strong>15 phút</strong> và chỉ dùng 1 lần.</p><p style=\"margin:24px 0\"><a href=\"{safe_url}\" style=\"display:inline-block;padding:12px 20px;background:#0b6e99;color:#ffffff;text-decoration:none;border-radius:10px;font-weight:600\">Đăng nhập Trip Tracker</a></p><p style=\"font-size:13px;color:#475569\">Liên kết trực tiếp: <a href=\"{safe_url}\">{safe_url}</a></p></div>"
             );
-            let _ = write_outbox_email(
+            let delivery = deliver_auth_email(
                 state,
                 &user_email,
                 "Liên kết đăng nhập nhanh — Trip Tracker",
@@ -1984,7 +1969,9 @@ async fn handle_magic_link_request(state: &AppState, req: Request) -> Response {
                 Some(&user_id),
                 "auth.magic_link_requested",
                 &meta,
-                json!({}),
+                json!({
+                    "emailDelivery": delivery.map(|d| d.as_str()).unwrap_or("failed"),
+                }),
             )
             .await;
         }

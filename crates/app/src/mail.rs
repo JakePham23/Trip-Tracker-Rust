@@ -667,6 +667,14 @@ pub async fn write_local_outbox_email(
     Ok(file_path)
 }
 
+fn normalize_smtp_pass(host: &str, raw: &str) -> String {
+    if host.eq_ignore_ascii_case("smtp.gmail.com") {
+        raw.chars().filter(|c| !c.is_whitespace()).collect()
+    } else {
+        raw.to_string()
+    }
+}
+
 pub async fn send_email(
     state: &AppState,
     to: &str,
@@ -691,7 +699,10 @@ pub async fn send_email(
         .unwrap_or(DEFAULT_SMTP_PORT);
     let tls_mode_raw = std::env::var("SMTP_TLS_MODE").unwrap_or_default();
     let tls_mode = SmtpTlsMode::parse(&tls_mode_raw, smtp_port);
-    let smtp_pass = std::env::var("SMTP_PASS").ok().filter(|s| !s.is_empty());
+    let smtp_pass = std::env::var("SMTP_PASS")
+        .ok()
+        .map(|s| normalize_smtp_pass(&smtp_host, &s))
+        .filter(|s| !s.is_empty());
     let smtp_user = std::env::var("SMTP_USER")
         .ok()
         .map(|s| s.trim().to_string())
@@ -925,5 +936,21 @@ mod tests {
         assert!(parsed["sentAt"].as_str().is_some_and(|s| !s.is_empty()));
 
         let _ = fs::remove_dir_all(&dir).await;
+    }
+
+    #[test]
+    fn test_normalize_smtp_pass_gmail_strips_spaces() {
+        assert_eq!(
+            normalize_smtp_pass("smtp.gmail.com", "abcd efgh ijkl mnop"),
+            "abcdefghijklmnop"
+        );
+        assert_eq!(
+            normalize_smtp_pass("SMTP.GMAIL.COM", "abcdefghijklmnop"),
+            "abcdefghijklmnop"
+        );
+        assert_eq!(
+            normalize_smtp_pass("smtp.mailtrap.io", "pass with spaces"),
+            "pass with spaces"
+        );
     }
 }
