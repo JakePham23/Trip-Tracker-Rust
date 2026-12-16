@@ -1817,7 +1817,8 @@ async fn handle_reset_password(state: &AppState, req: Request) -> Response {
             message: "Liên kết đặt lại mật khẩu không hợp lệ.".to_string(),
         });
     }
-    let password_field_path = if body.get("newPassword").is_some() || body.get("password").is_none() {
+    let password_field_path = if body.get("newPassword").is_some() || body.get("password").is_none()
+    {
         "newPassword"
     } else {
         "password"

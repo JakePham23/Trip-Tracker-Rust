@@ -3868,7 +3868,12 @@ async fn handle_notify_trip_members(req: Request, trip_id: &str) -> Response {
         "disabled"
     };
     let copy_all_to_sys = std::env::var("SYSTEM_NOTIFY_COPY_ALL")
-        .map(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "1" | "true" | "yes" | "on"))
+        .map(|v| {
+            matches!(
+                v.trim().to_ascii_lowercase().as_str(),
+                "1" | "true" | "yes" | "on"
+            )
+        })
         .unwrap_or(false);
     let include_system_email = body
         .get("includeSystemEmail")

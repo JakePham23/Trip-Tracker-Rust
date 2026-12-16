@@ -578,7 +578,12 @@ pub(crate) async fn run_reminders_scan_with_summary(
     let sys_email = crate::mail::system_notify_email();
     let email_notify_enabled = crate::mail::system_email_notify_enabled();
     let copy_all_to_sys = std::env::var("SYSTEM_NOTIFY_COPY_ALL")
-        .map(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "1" | "true" | "yes" | "on"))
+        .map(|v| {
+            matches!(
+                v.trim().to_ascii_lowercase().as_str(),
+                "1" | "true" | "yes" | "on"
+            )
+        })
         .unwrap_or(false);
     let base_web_url = state.config.web_app_url.trim_end_matches('/').to_string();
 
@@ -795,12 +800,13 @@ pub(crate) async fn run_reminders_scan_with_summary(
 
                 if email_notify_enabled && email_delivered_count < 50 {
                     let full_url = format!("{base_web_url}{url}");
-                    let (email_subj, email_txt, email_html) = crate::mail::build_system_notify_email(
-                        &item.kind,
-                        &item.title,
-                        &item.body,
-                        &full_url,
-                    );
+                    let (email_subj, email_txt, email_html) =
+                        crate::mail::build_system_notify_email(
+                            &item.kind,
+                            &item.title,
+                            &item.body,
+                            &full_url,
+                        );
                     let primary_to = user_email_map
                         .get(&user_id)
                         .cloned()

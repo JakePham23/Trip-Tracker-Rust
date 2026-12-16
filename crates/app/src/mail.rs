@@ -578,7 +578,9 @@ async fn send_via_smtp(
             let (code, new_caps) =
                 smtp_send_cmd(&mut reader, &mut write_half, "EHLO triptracker.local").await?;
             if code != 250 {
-                return Err(format!("smtp post-STARTTLS EHLO rejected ({code}): {new_caps}"));
+                return Err(format!(
+                    "smtp post-STARTTLS EHLO rejected ({code}): {new_caps}"
+                ));
             }
             ehlo_caps = new_caps;
         }

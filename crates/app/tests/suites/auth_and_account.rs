@@ -366,17 +366,18 @@ async fn test_forgot_and_reset_password_via_smtp_and_outbox(h: &TestHarness) {
         let res_json = parse_json(&bytes);
         assert_eq!(res_json["accepted"].as_bool(), Some(true));
 
-        let (cmds, mime_body) = tokio::time::timeout(
-            std::time::Duration::from_secs(5),
-            smtp_handle,
-        )
-        .await
-        .expect("mock smtp timeout")
-        .expect("mock smtp join");
+        let (cmds, mime_body) =
+            tokio::time::timeout(std::time::Duration::from_secs(5), smtp_handle)
+                .await
+                .expect("mock smtp timeout")
+                .expect("mock smtp join");
 
         assert!(cmds.iter().any(|c| c.starts_with("AUTH PLAIN ")));
         assert!(cmds.iter().any(|c| c == "MAIL FROM:<sender@gmail.com>"));
-        assert!(cmds.iter().any(|c| c == "RCPT TO:<recover.smtp@example.com>"));
+        assert!(
+            cmds.iter()
+                .any(|c| c == "RCPT TO:<recover.smtp@example.com>")
+        );
         extract_query_token(&mime_body, "/reset-password?token=")
             .expect("reset token in SMTP email body")
     };
@@ -435,7 +436,10 @@ async fn test_forgot_and_reset_password_via_smtp_and_outbox(h: &TestHarness) {
         )
         .await;
     assert_eq!(me_status, StatusCode::OK);
-    assert_eq!(parse_json(&me_bytes)["authenticated"].as_bool(), Some(false));
+    assert_eq!(
+        parse_json(&me_bytes)["authenticated"].as_bool(),
+        Some(false)
+    );
 
     // 5. Token is single-use
     let reuse_ip = h.next_ip();
@@ -526,13 +530,10 @@ async fn test_forgot_and_reset_password_via_smtp_and_outbox(h: &TestHarness) {
             "magic-link request failed: {}",
             String::from_utf8_lossy(&m_bytes)
         );
-        let (_, magic_body) = tokio::time::timeout(
-            std::time::Duration::from_secs(5),
-            magic_handle,
-        )
-        .await
-        .expect("magic smtp timeout")
-        .expect("magic smtp join");
+        let (_, magic_body) = tokio::time::timeout(std::time::Duration::from_secs(5), magic_handle)
+            .await
+            .expect("magic smtp timeout")
+            .expect("magic smtp join");
         assert!(extract_query_token(&magic_body, "/magic-link?token=").is_some());
     }
 
